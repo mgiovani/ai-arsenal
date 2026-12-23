@@ -19,7 +19,7 @@ from typing import cast
 import pytest
 
 EXPECTED_TWO = 2
-OPUS_HIGH_2280 = ('claude-opus-5-5', 'high', '2.1.280')
+OPUS_HIGH_2280 = ('claude-opus-5-6', 'high', '2.1.280')
 
 SCRIPTS_DIR = (
     Path(__file__).resolve().parents[2] / 'skills' / 'optimize-ai-setup' / 'scripts'
@@ -667,7 +667,7 @@ def test_effort_high_at_100pct_does_not_fire() -> None:
         session.requests.append(
             SessionRequest(
                 ts=float(i),
-                model='claude-opus-5-5',
+                model='claude-opus-5-6',
                 effort='high',
                 version='2.1.280',
                 is_sidechain=False,
@@ -688,7 +688,7 @@ def test_effort_max_at_80pct_fires_cc_effort() -> None:
         session.requests.append(
             SessionRequest(
                 ts=float(i),
-                model='claude-opus-5-5',
+                model='claude-opus-5-6',
                 effort=effort,
                 version='2.1.280',
                 is_sidechain=False,
@@ -881,7 +881,7 @@ def test_check_longctx_fires_above_threshold() -> None:
     session.requests.append(
         SessionRequest(
             ts=0.0,
-            model='claude-opus-5-5',
+            model='claude-opus-5-6',
             effort='high',
             version='2.1.280',
             is_sidechain=False,
@@ -894,7 +894,7 @@ def test_check_longctx_fires_above_threshold() -> None:
     session.requests.append(
         SessionRequest(
             ts=1.0,
-            model='claude-opus-5-5',
+            model='claude-opus-5-6',
             effort='high',
             version='2.1.280',
             is_sidechain=False,
@@ -941,7 +941,7 @@ def test_check_model_mix_fires_fable_and_subagent_opus() -> None:
     session.requests.append(
         SessionRequest(
             ts=2.0,
-            model='claude-opus-5-5',
+            model='claude-opus-5-6',
             effort='high',
             version='v',
             is_sidechain=True,

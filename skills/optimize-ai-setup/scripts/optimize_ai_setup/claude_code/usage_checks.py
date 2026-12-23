@@ -308,7 +308,7 @@ def check_effort(sessions: list[SessionData]) -> tuple[list[Finding], dict[str, 
     total = sum(efforts.values())
     share = {e: round(100 * c / total, 1) for e, c in efforts.most_common()}
     findings = []
-    # "high" is the default effort on most models (Opus 5.5 defaults to medium),
+    # "high" is the default effort on most models (Opus 5.6 defaults to medium),
     # so only xhigh/max represent a deliberate, costly elevation worth flagging.
     elevated_pct = share.get('xhigh', 0) + share.get('max', 0)
     if elevated_pct > EFFORT_HIGH_SHARE_PCT:
