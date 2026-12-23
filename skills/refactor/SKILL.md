@@ -3,12 +3,6 @@ name: refactor
 description: "Restructures existing code without changing its behavior: maps callers and test coverage, adds characterization tests where coverage is thin, then applies the change in small steps verified against the full test suite after each one. Use when the user wants to refactor, extract a method or class, simplify logic, reduce duplication, improve naming, restructure modules, or pay down technical debt in code that already works. Not for adding new functionality (use implement-feature) or fixing broken behavior (use fix-bug)."
 disable-model-invocation: false
 argument-hint: "<refactoring_description> [--scope file|module|project] [--interactive]"
-hooks:
-  Stop:
-    - hooks:
-      - type: agent
-        prompt: "Run the Phase 4 Quality Gates Checklist from SKILL.md against the current diff and the test/lint/type-check commands discovered in Phase 0 (fall back to CLAUDE.md or project files if Phase 0 wasn't run). If any item fails, return decision: block with the specific failing item named. Only allow stopping when every item passes."
-        timeout: 180
 metadata:
   summary: "Restructure existing code without changing behavior, verified against the full test suite at each step"
 ---
@@ -38,7 +32,7 @@ Refactoring changes code structure WITHOUT changing behavior. Every step must be
 
 ## Quality Gates
 
-A Stop hook re-runs the Phase 4 Quality Gates Checklist automatically and blocks completion if any item fails, see the hook prompt above for the exact wording.
+Before finishing, run the Phase 4 Quality Gates Checklist against the current diff. If any item fails, fix it and re-run the checklist: the refactor is not complete until every item passes.
 
 ## Task Management
 
@@ -74,7 +68,7 @@ The Phase 0 scope gate below always runs, even on the skip path: it's a five-sec
 4. If it's genuinely unclear which half the user wants (e.g. the request could be read as "rename only" or "rename plus feature, your call"), use `AskUserQuestion` to ask before writing any code. Don't guess.
 5. Whichever path you took, the Phase 6 summary MUST name the deferred behavior-changing piece by name and point to `implement-feature` (or `fix-bug`). This is checked against the actual final message sent to the user, not against intent recorded earlier in the run: a run that does the refactor correctly but never says what it skipped has not passed this gate.
 
-No mixed scope detected → proceed straight to Step 0b.
+If no mixed scope is detected, proceed straight to Step 0b.
 
 **Step 0b: Project discovery:** discover the project's test/lint/type-check commands (CLAUDE.md, Makefile/justfile/package.json/pyproject.toml, an Explore/Haiku agent works well here for wider projects, prompt in `references/task-chain.md`). Run the full test suite and record the baseline before touching any code. Pre-existing failures aren't yours to fix, just don't let the refactoring add new ones.
 
@@ -99,7 +93,7 @@ def test_char_calculate_total_with_discount():
 
 Break the change into the smallest independently-verifiable steps. See [references/patterns.md](references/patterns.md) for the step sequence per technique (extract method, extract class, rename, move, simplify conditional, remove duplication, inline, decompose large function). For each step: make the change, run tests immediately.
 
-Tests fail → stop, don't push through. Revert if it's a behavioral change and find a smaller step; only touch the test itself if it was asserting an implementation detail, not behavior; and check whether it's actually a pre-existing baseline failure. Never batch multiple steps before testing: that discipline is what separates refactoring from a rewrite in disguise.
+If tests fail, stop: don't push through. Revert if it's a behavioral change and find a smaller step; only touch the test itself if it was asserting an implementation detail, not behavior; and check whether it's actually a pre-existing baseline failure. Never batch multiple steps before testing: that discipline is what separates refactoring from a rewrite in disguise.
 
 For multi-file changes: update the target first, then update callers one at a time (testing after each), then clean up dead code last. When the change needs temporary duplication, keep old and new structures working side by side until every caller has migrated, then remove the old one.
 
