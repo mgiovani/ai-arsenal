@@ -10,15 +10,9 @@ from rich.console import Console
 from rich.prompt import Confirm
 from rich.table import Table
 
-# Import from install.py to reuse proven architecture
-from scripts.setup.install import (
-    ConflictManager,
-    ConflictResolution,
-    FileDiscovery,
-    InstallationConfig,
-    InstallationItem,
-    SymlinkManager,
-)
+# Reuse the installer's proven architecture
+from scripts.setup.models import ConflictResolution, InstallationConfig, InstallationItem
+from scripts.setup.symlinks import ConflictManager, FileDiscovery, SymlinkManager
 
 USAGE = """Configure Claude Code Arsenal with selective component installation."""
 

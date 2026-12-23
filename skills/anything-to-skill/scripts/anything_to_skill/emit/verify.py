@@ -11,11 +11,8 @@ from anything_to_skill.core.models import Finding
 from anything_to_skill.core.store import Store
 from anything_to_skill.core.tokens import count
 from anything_to_skill.core.workspace import Workspace
-from anything_to_skill.emit.write import (
-    GENERIC_DESCRIPTION,
-    _frontmatter_description,
-    skill_name,
-)
+from anything_to_skill.emit.hub import GENERIC_DESCRIPTION, _frontmatter_description
+from anything_to_skill.emit.write import skill_name
 from anything_to_skill.scan import credentials, injection, quotes, unicode
 
 MAX_SKILL_LINES = 500

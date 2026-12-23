@@ -113,7 +113,7 @@
     },
     {
       "id": "happy-path-tour-mode",
-      "prompt": "Run render tour on how skills/render/scripts/assemble.py works: inline_assets() splicing in page.css/page.js, then check() gating the result through _hex_violations, _color_function_violations and _css_declaration_violations.",
+      "prompt": "Run render tour on how skills/render/scripts/assemble.py works: inline_assets() splicing in page.css/page.js, then gate.py's check() gating the result through _hex_violations, _color_function_violations and _css_declaration_violations.",
       "assertions": [
         "an HTML file is written under .cc-arsenal/renders/ with a name starting 'tour-'",
         "the page is built by copying assets/templates/tour.html and replacing its /*SAMPLE*/ DATA object, then assembling with scripts/assemble.py, not hand-authored from a blank file",
@@ -139,7 +139,7 @@
     },
     {
       "id": "happy-path-diff-mode",
-      "prompt": "Run render diff on a proposed change to skills/render/scripts/assemble.py's _shadow_ok function: the before is the current allow-list check, the after simplifies it to a single set membership test.",
+      "prompt": "Run render diff on a proposed change to skills/render/scripts/style_rules.py's _shadow_ok function: the before is the current allow-list check, the after simplifies it to a single set membership test.",
       "assertions": [
         "an HTML file is written under .cc-arsenal/renders/ with a name starting 'diff-'",
         "the page is built by copying assets/templates/diff.html and replacing its /*SAMPLE*/ DATA object, then assembled with scripts/assemble.py",

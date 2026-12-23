@@ -4,29 +4,21 @@ import re
 import shutil
 import time
 from http import HTTPStatus
-from urllib.parse import urlsplit
 
 from anything_to_skill.core.models import RunSummary, Unit
 from anything_to_skill.core.ssrf import SSRFError
 from anything_to_skill.core.workspace import Ctx
 from anything_to_skill.sources.web import browser
-from anything_to_skill.sources.web.discover import (
-    boost_linked,
-    crawl_scope,
-    discover,
-    follow_links,
-    rerank_pending,
-)
+from anything_to_skill.sources.web.boilerplate import strip_host_boilerplate
+from anything_to_skill.sources.web.discover import discover
 from anything_to_skill.sources.web.extract import (
     is_blocked,
     is_js_shell,
-    strip_host_boilerplate,
     to_markdown,
 )
 from anything_to_skill.sources.web.fetch import (
     FetchError,
     FetchResult,
-    Net,
     ResponseTooLargeError,
     RobotsDisallowedError,
     close_session,
@@ -36,10 +28,12 @@ from anything_to_skill.sources.web.frontier import (
     extract_links,
     make_scorer,
 )
+from anything_to_skill.sources.web.link_boost import boost_linked, follow_links
+from anything_to_skill.sources.web.outcomes import PageOutcomes
+from anything_to_skill.sources.web.scope import crawl_scope
+from anything_to_skill.sources.web.sitemap_rank import rerank_pending
 from anything_to_skill.sources.web.throttle import (
     HostBlockedError,
-    HostThrottle,
-    RobotsCache,
 )
 
 MAX_IDLE_WAIT_S = 60.0
@@ -76,14 +70,9 @@ def add_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
-class _Crawl:
+class _Crawl(PageOutcomes):
     def __init__(self, ctx: Ctx, args: argparse.Namespace) -> None:
-        self.ctx = ctx
-        self.args = args
-        self.store = ctx.store
-        self.summary = RunSummary()
-        throttle = HostThrottle(self.store.log_throttle, floor=args.min_delay)
-        self.net = Net(throttle, RobotsCache(), ctx.allow_private)
+        super().__init__(ctx, args)
         self.dropped = ctx.dropped_ids()
         self.dropped_web = sum(
             u.source == 'web' and u.id in self.dropped
@@ -91,7 +80,6 @@ class _Crawl:
         )
         self.claimed = 0
         self.busy = 0
-        self.browser_lock = asyncio.Lock()
         self._scorers: dict[str, LinkScorer] = {}
 
     async def go(self) -> RunSummary:
@@ -106,10 +94,6 @@ class _Crawl:
         finally:
             await close_session()
         return self.summary
-
-    def error(self, message: str) -> None:
-        self.ctx.log(message)
-        self.summary.note(message)
 
     async def expand_seeds(self) -> None:
         for seed in self.store.units(source='web', kind='seed', status='pending'):
@@ -176,16 +160,6 @@ class _Crawl:
             finally:
                 self.busy -= 1
 
-    def finish_status(self, unit: Unit, status: str, reason: str) -> None:
-        self.store.mark(unit.id, status, reason)
-        if hasattr(self.summary, status):
-            setattr(self.summary, status, getattr(self.summary, status) + 1)
-
-    def retry(self, unit: Unit, reason: str) -> None:
-        if self.store.fail(unit.id, reason) == 'failed':
-            self.summary.failed += 1
-            self.error(f'{unit.uri}: {reason}')
-
     async def process(self, unit: Unit) -> None:
         referer = self.store.get(unit.parent).uri if unit.parent else None
         try:
@@ -243,57 +217,6 @@ class _Crawl:
                 self.finish(unit, res, md, title)
         else:
             self.finish_status(unit, 'skipped', f'unsupported content-type {ctype}')
-
-    async def rendered(
-        self, unit: Unit, res: FetchResult, reason: str, unavailable: str
-    ) -> None:
-        # never solve CAPTCHAs, logins or paywalls
-        host = urlsplit(res.url).netloc
-        # callers never send 401/451 here
-        state = self.net.throttle.host(host)
-        if self.args.no_browser or state.tripped or state.dead:
-            return self.finish_status(unit, unavailable, reason)
-        async with self.browser_lock:
-            try:
-                await self.net.throttle.acquire(host)
-            except HostBlockedError:  # host went dead while waiting on lock
-                return self.finish_status(unit, unavailable, reason)
-            rendered = None
-            try:
-                rendered = await asyncio.to_thread(browser.render, res.url)
-            except browser.BrowserBlockedError:
-                return self.finish_status(
-                    unit, 'blocked', f'{reason}; blocked in browser'
-                )
-            finally:
-                self.net.throttle.release(host, 200 if rendered else 0)
-        if rendered is None or not await self.browsable(rendered[1]):
-            return self.finish_status(unit, unavailable, reason)
-        self.finish(unit, res, rendered[0], None)
-        return None
-
-    async def browsable(self, final_url: str) -> bool:
-        # browser's final URL passes same SSRF/robots gates
-        try:
-            await self.net.check(final_url)
-        except SSRFError:
-            return False
-        origin = f'{urlsplit(final_url).scheme}://{urlsplit(final_url).netloc}'
-        return self.net.robots.allowed(origin, final_url)
-
-    def finish(
-        self, unit: Unit, res: FetchResult, markdown: str, title: str | None
-    ) -> None:
-        self.store.finish(
-            unit.id,
-            markdown,
-            title=title,
-            hint={'final_url': res.url} if res.url != unit.uri else None,
-            meta={'content_type': res.content_type.split(';')[0].strip()},
-            etag=res.etag,
-            last_modified=res.last_modified,
-        )
-        self.summary.done += 1
 
     def scorer(self, scope: str) -> LinkScorer:
         if scope not in self._scorers:

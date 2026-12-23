@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 # Shared with validate.py so parsing can't drift.
-from validate import (
+from requirement_checks import (
     COMMA_CONNECTOR_RE,
     OBLIGATION_RE,
     REQUIREMENT_ID_RE,

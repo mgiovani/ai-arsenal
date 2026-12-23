@@ -5,32 +5,29 @@ import re
 import shutil
 import sys
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from anything_to_skill.core.models import Unit, source_label
+from anything_to_skill.core.models import Unit
 from anything_to_skill.core.store import Store
 from anything_to_skill.core.workspace import Workspace
+from anything_to_skill.emit.eval_files import _eval_files
+from anything_to_skill.emit.frames import _frame_slugs, _frame_target, _relink_frames
+from anything_to_skill.emit.hub import (
+    _clean_description,
+    _default_body,
+    _default_description,
+    _frontmatter_description,
+    _ref_path,
+)
 from anything_to_skill.emit.link import link_skill
+from anything_to_skill.emit.sources_md import _sources_md
+from anything_to_skill.emit.stage import _check_json, _put, _read_authored
 from anything_to_skill.emit.templates import render
 from anything_to_skill.plan.index import render_index
 from anything_to_skill.plan.pack import render_file
 from anything_to_skill.plan.priority import slugify
-from anything_to_skill.plan.tree import drop_lines, not_ingested_lines
 from anything_to_skill.scan import quotes
-
-MAX_DESCRIPTION = 1024
-ROUTING_ROWS = 25
-ROUTING_FILES_SHOWN = 3
-GENERIC_DESCRIPTION = re.compile(
-    r'^Reference for .+, built from \d+ source pages\..* Use when the user asks about .+ or needs its documentation\.$'
-)
-NEGATIVE_TRIGGERS = [
-    'write a python script that renames files by date',
-    'fix the layout bug in this css grid',
-    'summarize the attached meeting transcript',
-]
 
 
 def add_args(parser: argparse.ArgumentParser) -> None:
@@ -55,41 +52,8 @@ def skill_name(ws: Workspace, meta_name: str | None) -> str:
     return slugify(plan_name or meta_name or ws.slug)[:64] or 'skill'
 
 
-def _frontmatter_description(text: str) -> tuple[str | None, str]:
-    # other frontmatter keys are dropped
-    m = re.match(r'^---\n(.*?)\n---\n?', text, re.DOTALL)
-    if not m:
-        return None, text
-    lines = m.group(1).split('\n')
-    desc = None
-    for i, line in enumerate(lines):
-        if line.startswith('description:'):
-            value = line.split(':', 1)[1].strip()
-            continuation = []
-            for nxt in lines[i + 1 :]:
-                if nxt and not nxt.startswith((' ', '\t')):
-                    break
-                continuation.append(nxt.strip())
-            if value in ('|', '>', '|-', '>-'):
-                value = ''
-            value = ' '.join(filter(None, [value, *continuation]))
-            if len(value) > 1 and value[0] == value[-1] and value[0] in '"\'':
-                value = value[1:-1]
-            desc = value
-            break
-    return desc, text[m.end() :].lstrip('\n')
-
-
-def _clean_description(text: str) -> str:
-    return ' '.join(text.replace('<', '').replace('>', '').split())[:MAX_DESCRIPTION]
-
-
 def _unit_ids(entry: dict[str, Any]) -> list[int]:
     return [u['id'] if isinstance(u, dict) else int(u) for u in entry.get('units', [])]
-
-
-def _ref_path(entry: dict[str, Any]) -> str:
-    return str(entry['path']).removeprefix('references/').lstrip('/')
 
 
 def _file_body(
@@ -112,271 +76,6 @@ def _file_body(
         units,
         texts,
     )
-
-
-_FRAME = re.compile(r'\]\(assets/frames/([^)\s]+)\)')
-_FRAME_NAME = re.compile(r'(.+)-(\d+)\.png$')
-
-
-def _frame_target(name: str, slugs: dict[str, str]) -> str:
-    m = _FRAME_NAME.match(name)
-    if not m or m.group(1) not in slugs:
-        return name
-    minutes, seconds = divmod(int(m.group(2)), 60)
-    return f'{slugs[m.group(1)]}/{minutes:02d}-{seconds:02d}.png'
-
-
-def _frame_slugs(plan: dict[str, Any], units: dict[int, Unit]) -> dict[str, str]:
-    return {
-        str(units[int(uid)].meta['video_id']): slug
-        for uid, slug in plan.get('videos', {}).items()
-        if int(uid) in units and units[int(uid)].meta.get('video_id')
-    }
-
-
-def _relink_frames(text: str, rel: str, slugs: dict[str, str]) -> str:
-    # ingest writes root-relative links under old names
-    prefix = os.path.relpath('assets/frames', str(Path(rel).parent))
-    return _FRAME.sub(lambda m: f']({prefix}/{_frame_target(m.group(1), slugs)})', text)
-
-
-def _routing_table(plan: dict[str, Any]) -> str:
-    rows = ['| Topic | Read |', '|---|---|']
-    for section in plan.get('sections', [])[:ROUTING_ROWS]:
-        files = section.get('files', [])
-        shown = ', '.join(
-            f'`references/{_ref_path(f)}`' for f in files[:ROUTING_FILES_SHOWN]
-        )
-        more = (
-            f' (+{len(files) - ROUTING_FILES_SHOWN} more in `references/INDEX.md`)'
-            if len(files) > ROUTING_FILES_SHOWN
-            else ''
-        )
-        rows.append(f'| {section.get("title") or section.get("slug")} | {shown}{more} |')
-    return '\n'.join(rows)
-
-
-def _default_body(name: str, topic: str, plan: dict[str, Any], has_best: bool) -> str:
-    best = (
-        '- `references/best-practices.md` holds the distilled guidance.\n'
-        if has_best
-        else ''
-    )
-    return (
-        f'# {name}\n\n'
-        f'Reference material on {topic}, mirrored from the sources in `references/SOURCES.md`.\n\n'
-        '## How to use\n\n'
-        '1. Read `references/INDEX.md` and pick the file whose summary matches the question.\n'
-        '2. Open only that file; each is small enough to read whole.\n'
-        f'{best}'
-        '3. Quote or link the file you used when you answer.\n\n'
-        '## Routing\n\n'
-        f'{_routing_table(plan)}\n'
-    )
-
-
-def _default_description(topic: str, plan: dict[str, Any], count: int) -> str:
-    titles = [s.get('title') or s.get('slug') for s in plan.get('sections', [])[:4]]
-    covers = f' Covers {", ".join(t for t in titles if t)}.' if any(titles) else ''
-    return (
-        f'Reference for {topic}, built from {count} source pages.{covers} '
-        f'Use when the user asks about {topic} or needs its documentation.'
-    )
-
-
-def _stage_scores(row: dict[str, Any]) -> str:
-    stages = [
-        f'{label} {row[key]}'
-        for label, key in (
-            ('title', 'laya'),
-            ('description', 'meta'),
-            ('transcript', 'transcript'),
-        )
-        if row.get(key) is not None
-    ]
-    return (
-        f' ({", ".join(stages)})'
-        if row.get('meta') is not None or row.get('transcript') is not None
-        else ''
-    )
-
-
-def _funnel_line(rec: dict[str, Any]) -> str:
-    funnel = rec.get('funnel') or {}
-    parts = [
-        f'{funnel[key]["scored"]} on {label}'
-        for key, label in (
-            ('meta', 'description and chapters'),
-            ('transcripts', 'captions'),
-        )
-        if key in funnel
-    ]
-    if not parts:
-        return ''
-    note = (
-        f'; {funnel["throttled"]} throttled, earlier stages kept'
-        if funnel.get('throttled')
-        else ''
-    )
-    return f' Also read past the title: {", ".join(parts)}{note}.'
-
-
-def ranking_lines(
-    ranking: dict[str, Any], dropped: frozenset[str] = frozenset()
-) -> list[str]:
-    # `dropped`: chosen, but user cut them later
-    lines: list[str] = []
-    for seed, rec in ranking.items():
-        kept = sum(r.get('id') not in dropped for r in rec['chosen'])
-        lines += [
-            '',
-            f'## Video ranking: {source_label(seed)}',
-            '',
-            f'{kept} of {rec["candidates"]} videos kept, ranked by Laya '
-            f'blended with goal keywords (score 0-1).{_funnel_line(rec)}',
-            '',
-        ]
-        lines += [
-            f'- {"dropped" if r.get("id") in dropped else "kept"} {r["score"]}{_stage_scores(r)}: {r["title"]}'
-            for r in rec['chosen']
-        ]
-        lines += [
-            f'- skipped {r["score"]}{_stage_scores(r)}: {r["title"]}'
-            for r in rec['skipped'][:5]
-        ]
-    return lines
-
-
-def _sources_md(
-    plan: dict[str, Any],
-    units: dict[int, Unit],
-    meta: dict[str, Any],
-    files_by_unit: dict[int, list[str]],
-    everything: dict[int, Unit] | None = None,
-) -> str:
-    # all units label never-fetched dropped pages
-    everything = everything or units
-    dropped_videos = frozenset(
-        str(everything[d['id']].meta.get('video_id'))
-        for d in plan.get('dropped', [])
-        if d['id'] in everything
-    )
-    lines = [
-        '# Sources',
-        '',
-        f'Generated by anything-to-skill on {datetime.now(UTC):%Y-%m-%d}.'
-        + (f' Goal: {meta["goal"]}' if meta.get('goal') else ''),
-        '',
-        'Reference files mirror the source material. Check each source license before '
-        'redistributing; treat verbatim mirrors as private-use.',
-        '',
-        '## Inputs',
-        '',
-    ]
-    for item in meta.get('inputs', []):
-        lines.append(f'- {item["source"]}: {source_label(item["input"])}')
-    by_source: dict[str, list[Unit]] = {}
-    for uid in files_by_unit:
-        if uid in units:
-            by_source.setdefault(units[uid].source, []).append(units[uid])
-    for source, group in sorted(by_source.items()):
-        lines += ['', f'## {source} ({len(group)} units)', '']
-        for unit in sorted(group, key=lambda u: u.id):
-            where = ', '.join(f'`references/{p}`' for p in files_by_unit[unit.id])
-            label = unit.source_label()
-            lines.append(f'- {unit.title or label} ({label}): {where}')
-    lines += ranking_lines(meta.get('youtube.ranking', {}), dropped_videos)
-    if plan.get('dropped'):
-        lines += ['', '## Dropped', '']
-        lines += [
-            f'- {ln}'
-            for ln in drop_lines(
-                plan['dropped'],
-                lambda i: everything[i].source_label()
-                if i in everything
-                else f'unit {i}',
-            )
-        ]
-    if plan.get('not_ingested'):
-        lines += [
-            '',
-            '## Not ingested',
-            '',
-            'Discovered but never fetched, so not in this skill:',
-            '',
-        ]
-        lines += [f'- {ln}' for ln in not_ingested_lines(plan)]
-    return '\n'.join(lines) + '\n'
-
-
-def _eval_files(name: str, topic: str, plan: dict[str, Any]) -> tuple[str, str]:
-    top = sorted(
-        plan.get('sections', []),
-        key=lambda s: -sum(f.get('tokens', 0) for f in s.get('files', [])),
-    )[:3]
-    cases = [
-        {
-            'id': f'route-{s.get("slug", i)}',
-            'prompt': f'Using the {name} skill, explain what the reference says about {s.get("title") or s.get("slug")}.',
-            'assertions': [
-                'Reads references/INDEX.md before opening any reference file',
-                f'Opens a file under references/ that covers {s.get("title") or s.get("slug")}',
-                'Names the reference file the answer came from',
-            ],
-        }
-        for i, s in enumerate(top)
-    ] or [
-        {
-            'id': 'basic-lookup',
-            'prompt': f'Using the {name} skill, answer a question about {topic}.',
-            'assertions': ['Reads references/INDEX.md before opening any reference file'],
-        }
-    ]
-    queries = [{'query': f'help me with {topic}', 'should_trigger': True}]
-    queries += [
-        {
-            'query': f'what does the documentation say about {s.get("title") or s.get("slug")}',
-            'should_trigger': True,
-        }
-        for s in top
-    ]
-    queries += [{'query': q, 'should_trigger': False} for q in NEGATIVE_TRIGGERS]
-
-    def dump(data: object) -> str:
-        return json.dumps(data, indent=2, ensure_ascii=False)
-
-    return (
-        render('evals.json.tmpl', skill=json.dumps(name), evals=dump(cases)),
-        render('trigger-eval.json.tmpl', queries=dump(queries)),
-    )
-
-
-def _read_authored(ws: Workspace) -> dict[str, str]:
-    out: dict[str, str] = {}
-    root = ws.authored_dir
-    if (root / 'SKILL.md').exists():
-        out['SKILL.md'] = (root / 'SKILL.md').read_text('utf-8')
-    if (root / 'best-practices.md').exists():
-        out['references/best-practices.md'] = (root / 'best-practices.md').read_text(
-            'utf-8'
-        )
-    for path in sorted((root / 'examples').glob('*.md')):
-        out[f'references/examples/{path.name}'] = path.read_text('utf-8')
-    return out
-
-
-def _put(stage: Path, rel: str, text: str) -> None:
-    dest = (stage / rel).resolve()
-    if not dest.is_relative_to(stage.resolve()):
-        raise ValueError(f'path escapes the skill directory: {rel}')
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(text, encoding='utf-8')
-
-
-def _check_json(path: Path) -> str:
-    text = path.read_text('utf-8')
-    json.loads(text)
-    return text
 
 
 def _build(

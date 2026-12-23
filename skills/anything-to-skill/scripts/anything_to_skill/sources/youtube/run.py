@@ -1,53 +1,28 @@
 import argparse
-import contextlib
 import importlib
 import json
-import re
-import tempfile
 import time
-from collections.abc import Callable
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from anything_to_skill.core.models import RunSummary, Unit
 from anything_to_skill.core.workspace import Ctx
-from anything_to_skill.sources.youtube import asr, captions, frames, funnel, listing, vtt
-from anything_to_skill.sources.youtube.captions import (
-    CAPTIONS_429,
-    CaptionsThrottledError,
-)
+from anything_to_skill.sources.youtube import funnel, listing
 from anything_to_skill.sources.youtube.listing import YtDlpError
+from anything_to_skill.sources.youtube.ranking import _matcher, rank, select
+from anything_to_skill.sources.youtube.transcripts import (
+    NAME,
+    _fetch,
+    _log_throttle,
+    _transcribe,
+    cache_path,
+)
 
-NAME = 'youtube'
 VIDEO_CAP = {'quick': 10, 'standard': 30, 'complete': 500}
-BRAIN_WEIGHT = 0.7
-KEYWORD_SATURATION = 3  # title goal words that saturate keyword score
-UNJUDGED_LAYA = 0.5
-# later stages read more, so weigh more
-STAGE_WEIGHT = {'title': 1.0, 'meta': 2.0, 'text': 3.0}
 # (videos for metadata, for captions) by effort
 FUNNEL_SIZES = {'quick': (15, 6), 'standard': (30, 12), 'complete': (60, 24)}
-CACHE_DIR = 'yt-cache'
-HOST = 'youtube.com'
-CAPTIONS_429_LIMIT = 2
 PRIORITY_SCALE = 10.0
-SKIPPED_KEPT = 30
 RANKING_KEY = 'youtube.ranking'
-DESCRIPTION_CHARS = 1000
-_STOPWORDS = {
-    'the', 'and', 'for', 'with', 'from', 'that', 'this', 'about', 'how', 'use',
-    'using', 'best', 'practices', 'guide', 'into', 'your', 'are',
-    'core', 'work', 'works', 'concept', 'concepts', 'fundamentals', 'basics',
-}  # fmt: skip
-_WORD = re.compile(r'[a-z0-9][a-z0-9+#.]{2,}')
-_ACRONYM = re.compile(r'\b[A-Z]{2}\b')
-PLURAL_MIN_LEN = 4
-_VIDEO_ID = re.compile(r'[\w-]{1,32}')
-_TITLE_WORD = re.compile(r'(?<![#\w])[a-z0-9]{2,}')
-DUPLICATE_JACCARD = 0.6
-SHORT_SECONDS = 90
-MIN_SHARED_WORDS = 2
 
 
 def add_args(parser: argparse.ArgumentParser) -> None:
@@ -88,174 +63,6 @@ def add_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _keywords(goal: str) -> set[str]:
-    # keeps node.js; drops a sentence-ending '.'
-    words = {w.rstrip('.') for w in _WORD.findall(goal.lower())} - _STOPWORDS
-    # plural goal word "LLMs" must hit "LLM"
-    return {w[:-1] if len(w) >= PLURAL_MIN_LEN and w.endswith('s') else w for w in words}
-
-
-def _matcher(goal: str) -> Callable[[str], int]:
-    # word start: "core" must not hit "hardcore"
-    patterns = [re.compile(rf'\b{re.escape(w)}') for w in _keywords(goal)]
-    # acronyms match whole word, or "air" hits "AI"
-    patterns += [re.compile(rf'\b{a.lower()}\b') for a in set(_ACRONYM.findall(goal))]
-    return lambda text: sum(bool(p.search(text.lower())) for p in patterns)
-
-
-def _title_words(entry: dict[str, Any]) -> frozenset[str]:
-    return (
-        frozenset(_TITLE_WORD.findall(str(entry.get('title') or '').lower())) - _STOPWORDS
-    )
-
-
-def _duration(entry: dict[str, Any]) -> float:
-    value = entry.get('duration')
-    return float(value) if isinstance(value, int | float) else 0.0
-
-
-def near_duplicates(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    wa, wb = _title_words(a), _title_words(b)
-    shared = len(wa & wb)
-    if not shared:
-        return False
-    if shared / len(wa | wb) >= DUPLICATE_JACCARD:
-        return True
-    short_first = 0 < min(_duration(a), _duration(b)) <= SHORT_SECONDS
-    return short_first and shared >= MIN_SHARED_WORDS and (wa <= wb or wb <= wa)
-
-
-def dedupe(entries: list[dict[str, Any]], order: list[int]) -> list[int]:
-    # longer copy keeps slot; losers move behind
-    kept: list[int] = []
-    losers: list[int] = []
-    for i in order:
-        twin = next((k for k in kept if near_duplicates(entries[i], entries[k])), None)
-        if twin is None:
-            kept.append(i)
-        elif _duration(entries[i]) > _duration(entries[twin]):
-            kept[kept.index(twin)] = i
-            losers.append(twin)
-        else:
-            losers.append(i)
-    return kept + losers
-
-
-def keyword_hits(entries: list[dict[str, Any]], goal: str) -> list[int]:
-    match = _matcher(goal)
-    return [match(_searchable(e)) for e in entries]
-
-
-def _searchable(entry: dict[str, Any]) -> str:
-    chapters = ' '.join(c.get('title', '') for c in entry.get('chapters') or [])
-    tags = ' '.join(entry.get('tags') or [])
-    return f'{entry.get("title", "")} {entry.get("description", "")} {chapters} {tags}'
-
-
-def select(
-    entries: list[dict[str, Any]], goal: str, cap: int
-) -> list[tuple[dict, float]]:
-    # a lone video is explicit: never filtered
-    if len(entries) == 1:
-        return [(entries[0], 0)]
-    scored = [
-        (e, float(h)) for e, h in zip(entries, keyword_hits(entries, goal), strict=True)
-    ]
-    matched = sorted((pair for pair in scored if pair[1] > 0), key=lambda p: -p[1])
-    ranked = matched or scored
-    order = dedupe([e for e, _ in ranked], list(range(len(ranked))))
-    return [ranked[i] for i in order[:cap]]
-
-
-def _row(
-    entry: dict[str, Any], score: float, laya: float, keywords: int, ev: Any
-) -> dict:
-    return {
-        'id': entry.get('id'),
-        'title': ' '.join(str(entry.get('title') or '').split())[:80],
-        'score': round(score, 3),
-        'laya': round(laya, 3),
-        'meta': None if ev.meta is None else round(ev.meta, 3),
-        'transcript': None if ev.text is None else round(ev.text, 3),
-        'keywords': keywords,
-    }
-
-
-def blend(
-    entries: list[dict[str, Any]],
-    goal: str,
-    title: list[float | None],
-    fun: funnel.Funnel | None,
-) -> tuple[list[float], list[float], list[int]]:
-    # unjudged gets neutral, never 0: keywords order
-    hits = keyword_hits([fun.merged(e) if fun else e for e in entries], goal)
-    laya, blended = [], []
-    for i, entry in enumerate(entries):
-        ev = fun.get(entry) if fun else funnel.Evidence()
-        parts = [
-            (STAGE_WEIGHT[stage], score)
-            for stage, score in (
-                ('title', title[i]),
-                ('meta', ev.meta),
-                ('text', ev.text),
-            )
-            if score is not None
-        ]
-        weight = sum(w for w, _ in parts)
-        value = sum(w * s for w, s in parts) / weight if weight else UNJUDGED_LAYA
-        laya.append(value)
-        blended.append(
-            BRAIN_WEIGHT * value
-            + (1 - BRAIN_WEIGHT) * min(1.0, hits[i] / KEYWORD_SATURATION)
-        )
-    return blended, laya, hits
-
-
-def rank(
-    entries: list[dict[str, Any]],
-    goal: str,
-    cap: int,
-    ranker: Any,
-    fun: funnel.Funnel | None = None,
-    sizes: tuple[int, int] = (0, 0),
-) -> tuple[list[tuple[dict, float]], dict[str, Any]]:
-    # title, then metadata, then captions rerank best
-    title, agreed = ranker.score(entries, keyword_hits(entries, goal))
-    blended, laya, hits = blend(entries, goal, title, fun)
-    order = sorted(range(len(entries)), key=lambda i: (-blended[i], i))
-    if fun and sizes[0]:
-        fun.read_metadata(entries, order[: sizes[0]])
-        blended, laya, hits = blend(entries, goal, title, fun)
-        order = sorted(range(len(entries)), key=lambda i: (-blended[i], i))
-    if fun and sizes[1]:
-        fun.read_transcripts(entries, order[: sizes[1]])
-        blended, laya, hits = blend(entries, goal, title, fun)
-        order = sorted(range(len(entries)), key=lambda i: (-blended[i], i))
-    order = dedupe(entries, order)
-    rows = [
-        _row(
-            entries[i],
-            blended[i],
-            UNJUDGED_LAYA if title[i] is None else title[i],
-            hits[i],
-            fun.get(entries[i]) if fun else funnel.Evidence(),
-        )
-        for i in order
-    ]
-    record = {
-        'method': 'laya',
-        'candidates': len(entries),
-        'judged': sum(t is not None for t in title),
-        'cap': cap,
-        'top_orders_agree': all(agreed[i] for i in order[:cap] if title[i] is not None),
-        'funnel': fun.report if fun else {},
-        'chosen': rows[:cap],
-        'skipped': rows[cap : cap + SKIPPED_KEPT],
-        'skipped_total': max(0, len(rows) - cap),
-    }
-    return [(entries[i], blended[i]) for i in order[:cap]], record
-
-
 def _make_ranker(ctx: Ctx, args: argparse.Namespace, summary: RunSummary) -> Any:
     if args.brain != 'laya':
         return None
@@ -275,12 +82,6 @@ def funnel_sizes(ctx: Ctx, args: argparse.Namespace) -> tuple[int, int]:
         for i, name in enumerate(('rank_meta', 'rank_transcripts'))
     )
     return max(0, meta), max(0, text)
-
-
-def cache_path(ctx: Ctx, video_id: Any) -> Path | None:
-    if not isinstance(video_id, str) or not _VIDEO_ID.fullmatch(video_id):
-        return None
-    return ctx.ws.dir / CACHE_DIR / f'{video_id}.json'
 
 
 def _keep_evidence(
@@ -363,163 +164,6 @@ def expand_seeds(ctx: Ctx, args: argparse.Namespace, summary: RunSummary) -> Non
                 meta={'video_id': entry.get('id'), 'title': entry.get('title')},
             )
         ctx.store.mark(seed.id, 'skipped')
-
-
-def _log_throttle(ctx: Ctx, exc: YtDlpError, wait: float = 0.0) -> None:
-    # yt-dlp bypasses web throttle; log for status
-    if exc.status:
-        ctx.store.log_throttle(HOST, str(exc.status), exc.status, wait, str(exc)[:200])
-
-
-def _fail(ctx: Ctx, unit: Unit, exc: YtDlpError, summary: RunSummary) -> None:
-    summary.note(str(exc))
-    if exc.permanent:
-        ctx.store.mark(unit.id, 'skipped', str(exc))
-        summary.skipped += 1
-        return
-    if ctx.store.fail(unit.id, str(exc)) == 'failed':
-        summary.failed += 1
-    _log_throttle(ctx, exc, max(0.0, ctx.store.get(unit.id).next_at - time.time()))
-
-
-def _captions_throttled(
-    ctx: Ctx, unit: Unit, exc: CaptionsThrottledError, summary: RunSummary
-) -> None:
-    # second 429: ASR uses another endpoint
-    if CAPTIONS_429 not in (unit.error or ''):
-        _fail(ctx, unit, exc, summary)
-        return
-    ctx.store.mark(unit.id, 'needs_asr', str(exc))
-    _log_throttle(ctx, exc)
-    summary.note(
-        f'captions throttled {CAPTIONS_429_LIMIT} times for {unit.uri}: '
-        'moved to needs_asr, run transcribe.py',
-    )
-
-
-def _stills(
-    ctx: Ctx,
-    unit: Unit,
-    info: dict[str, Any],
-    cues: list[tuple[float, str]],
-    summary: RunSummary,
-) -> dict[float, str]:
-    # optional frames: failure must not lose transcript
-    stamps = frames.frame_timestamps(info.get('chapters') or [], cues)
-    if not stamps:
-        return {}
-    video_id = info.get('id') or unit.meta.get('video_id') or unit.id
-    try:
-        paths = frames.extract_frames(
-            unit.uri, stamps, ctx.ws.dir / 'frames', prefix=str(video_id)
-        )
-    except (YtDlpError, OSError, StopIteration) as exc:
-        if isinstance(exc, YtDlpError):
-            _log_throttle(ctx, exc)
-        summary.note(f'frames skipped for {unit.uri}: {exc}')
-        return {}
-    return {float(frames.seconds_of(p)): f'assets/frames/{p.name}' for p in paths}
-
-
-def _finish(
-    ctx: Ctx,
-    args: argparse.Namespace,
-    unit: Unit,
-    info: dict[str, Any],
-    cues: list[tuple[float, str]],
-    origin: str,
-    summary: RunSummary,
-) -> None:
-    title = info.get('title') or unit.meta.get('title') or unit.uri
-    chapters = info.get('chapters') or []
-    shots = _stills(ctx, unit, info, cues, summary) if args.frames else {}
-    channel = info.get('channel') or info.get('uploader')
-    ctx.store.finish(
-        unit.id,
-        vtt.to_markdown(cues, chapters, title, shots),
-        title=title,
-        hint={
-            'path': [channel] if channel else [],
-            'headings': [c['title'] for c in chapters],
-        },
-        meta={
-            'video_id': info.get('id'),
-            'channel': channel,
-            'upload_date': info.get('upload_date'),
-            'duration': info.get('duration'),
-            # plan/pack summarizes a chapterless video from its description
-            'description': (info.get('description') or '')[:DESCRIPTION_CHARS],
-            'text_from': origin,
-            'frames': shots,
-        },
-    )
-    summary.done += 1
-
-
-def _read_cache(ctx: Ctx, unit: Unit) -> dict[str, Any]:
-    path = cache_path(ctx, unit.meta.get('video_id'))
-    try:
-        return json.loads(path.read_text('utf-8')) if path else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def _drop_cache(ctx: Ctx, unit: Unit) -> None:
-    if path := cache_path(ctx, unit.meta.get('video_id')):
-        path.unlink(missing_ok=True)
-        with contextlib.suppress(OSError):
-            path.parent.rmdir()
-
-
-def _fetch(ctx: Ctx, args: argparse.Namespace, unit: Unit, summary: RunSummary) -> None:
-    # the funnel may have cached these already
-    cached = _read_cache(ctx, unit)
-    try:
-        info = cached.get('info') or listing.video_info(unit.uri)
-        text = cached.get('vtt')
-        if text is None:
-            text = captions.read_captions(unit.uri, info.get('language') or 'en')
-        cues = vtt.parse_vtt(text)
-    except CaptionsThrottledError as exc:
-        _captions_throttled(ctx, unit, exc, summary)
-        return
-    except YtDlpError as exc:
-        _fail(ctx, unit, exc, summary)
-        return
-    if cues:
-        _finish(ctx, args, unit, info, cues, 'captions', summary)
-    else:
-        ctx.store.mark(unit.id, 'needs_asr')
-    _drop_cache(ctx, unit)
-
-
-def _transcribe(
-    ctx: Ctx, args: argparse.Namespace, unit: Unit, summary: RunSummary
-) -> bool:
-    # False: ASR cannot run, caller must stop
-    try:
-        info = listing.video_info(unit.uri)
-        with tempfile.TemporaryDirectory() as tmp:
-            cues = asr.transcribe(asr.fetch_audio(unit.uri, Path(tmp)), args.asr_model)
-    except YtDlpError as exc:
-        _fail(ctx, unit, exc, summary)
-        return True
-    except ImportError as exc:
-        ctx.store.mark(unit.id, 'needs_asr')
-        summary.note(f'no whisper backend installed ({exc}): run transcribe.py')
-        return False
-    except Exception as exc:  # noqa: BLE001 - whisper backends raise arbitrary types
-        # else run dies; unit re-leased forever
-        if ctx.store.fail(unit.id, f'{type(exc).__name__}: {exc}') == 'failed':
-            summary.failed += 1
-        summary.note(f'transcription failed for {unit.uri}: {exc}')
-        return True
-    if not cues:
-        ctx.store.mark(unit.id, 'skipped', 'no speech detected')
-        summary.skipped += 1
-        return True
-    _finish(ctx, args, unit, info, cues, 'asr', summary)
-    return True
 
 
 def _at_page_cap(ctx: Ctx) -> bool:

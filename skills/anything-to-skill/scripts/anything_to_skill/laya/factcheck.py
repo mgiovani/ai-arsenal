@@ -2,14 +2,13 @@ import json
 import math
 import re
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
 from anything_to_skill.core.models import Finding
 from anything_to_skill.core.store import Store
 from anything_to_skill.core.workspace import Workspace
 from anything_to_skill.laya import client
-from anything_to_skill.laya.questions import ask_many
+from anything_to_skill.laya.questions import _Tally
 from anything_to_skill.scan.quotes import is_connective
 
 WINDOW_CHARS = 1200  # ~300 tokens: fits claim in 512 context
@@ -25,20 +24,6 @@ SRC = re.compile(r'\(src:\s*(\d+)\s+"([^"]{1,300})"\)')
 SENTENCE_END = re.compile(r'(?<=[.!?])\s+')
 LEAD = re.compile(r'^[\s>*#|-]+|^\d+\.\s+')
 PATH = re.compile(r'[\w./-]+\.md')
-
-
-@dataclass
-class _Tally:
-    asked: int = 0
-    agreed: int = 0
-
-    def check(self, state: str, instructions: str, options: list[str]) -> int | None:
-        self.asked += 1
-        picked = ask_many(state, {'q': (instructions, options)})['q']
-        if picked is None:
-            return None
-        self.agreed += 1
-        return picked[0]
 
 
 def prose_lines(path: Path) -> list[tuple[int, str]]:

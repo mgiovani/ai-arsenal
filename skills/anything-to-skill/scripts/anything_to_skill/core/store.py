@@ -3,13 +3,13 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
 from anything_to_skill.core import tokens
-from anything_to_skill.core.models import STATUSES, Unit
+from anything_to_skill.core.models import STATUSES, _SCHEMA, Unit
 from anything_to_skill.core.sanitize import clean, strip_invisible
+from anything_to_skill.core.stats import StoreStats
 
 LEASE_S = 600
 MAX_ATTEMPTS = 4
@@ -17,49 +17,12 @@ BACKOFF_BASE_S = 30
 BACKOFF_CAP_S = 3600
 USER_DROPS_KEY = 'dropped_units'
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
-CREATE TABLE IF NOT EXISTS unit (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source TEXT NOT NULL,
-    uri TEXT NOT NULL UNIQUE,
-    kind TEXT NOT NULL DEFAULT 'page',
-    parent INTEGER,
-    depth INTEGER NOT NULL DEFAULT 0,
-    priority REAL NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'pending',
-    attempts INTEGER NOT NULL DEFAULT 0,
-    next_at REAL NOT NULL DEFAULT 0,
-    etag TEXT,
-    last_modified TEXT,
-    sha TEXT,
-    md_path TEXT,
-    title TEXT,
-    tokens INTEGER NOT NULL DEFAULT 0,
-    hint TEXT NOT NULL DEFAULT '{}',
-    meta TEXT NOT NULL DEFAULT '{}',
-    error TEXT,
-    updated REAL NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS unit_status_next ON unit (status, next_at);
-CREATE INDEX IF NOT EXISTS unit_claim ON unit (status, source, priority DESC, id);
-CREATE TABLE IF NOT EXISTS throttle_event (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts REAL NOT NULL,
-    host TEXT NOT NULL,
-    event TEXT NOT NULL,
-    status INTEGER,
-    wait REAL NOT NULL DEFAULT 0,
-    detail TEXT
-);
-"""
-
 
 def backoff(attempts: int) -> float:
     return min(BACKOFF_CAP_S, BACKOFF_BASE_S * 2 ** max(0, attempts - 1))
 
 
-class Store:
+class Store(StoreStats):
     def __init__(self, root: Path) -> None:
         self.root = Path(root)
         self.md_dir = self.root / 'md'
@@ -83,10 +46,6 @@ class Store:
 
     def __exit__(self, *_exc: object) -> None:
         self.close()
-
-    def _run(self, sql: str, params: dict[str, Any] | tuple = ()) -> list[sqlite3.Row]:
-        with self._lock:
-            return self._db.execute(sql, params).fetchall()
 
     def set_meta(self, key: str, value: Any) -> None:
         self._run(
@@ -304,60 +263,3 @@ class Store:
 
     def read_markdown(self, unit_id: int) -> str:
         return (self.root / f'md/{unit_id}.md').read_text(encoding='utf-8')
-
-    def counts(self) -> dict[str, dict[str, int]]:
-        # source -> status -> unit count
-        out: dict[str, dict[str, int]] = {}
-        for r in self._run(
-            'SELECT source, status, COUNT(*) AS n FROM unit GROUP BY 1, 2'
-        ):
-            out.setdefault(r['source'], {})[r['status']] = r['n']
-        return out
-
-    def token_total(
-        self, source: str | None = None, exclude: Collection[int] = ()
-    ) -> int:
-        rows = self._run(
-            "SELECT COALESCE(SUM(tokens), 0) AS t FROM unit WHERE status = 'done' "
-            'AND (:source IS NULL OR source = :source) '
-            'AND id NOT IN (SELECT value FROM json_each(:dropped))',
-            {'source': source, 'dropped': json.dumps(sorted(exclude))},
-        )
-        return rows[0]['t']
-
-    def token_max(self, source: str | None = None, exclude: Collection[int] = ()) -> int:
-        rows = self._run(
-            "SELECT COALESCE(MAX(tokens), 0) AS t FROM unit WHERE status = 'done' "
-            'AND (:source IS NULL OR source = :source) '
-            'AND id NOT IN (SELECT value FROM json_each(:dropped))',
-            {'source': source, 'dropped': json.dumps(sorted(exclude))},
-        )
-        return rows[0]['t']
-
-    def log_throttle(
-        self,
-        host: str,
-        event: str,
-        status: int | None = None,
-        wait: float = 0.0,
-        detail: str | None = None,
-    ) -> None:
-        self._run(
-            'INSERT INTO throttle_event(ts, host, event, status, wait, detail) '
-            'VALUES (?, ?, ?, ?, ?, ?)',
-            (time.time(), host, event, status, wait, detail),
-        )
-
-    def throttle_counts(self) -> dict[str, dict[str, int]]:
-        counts: dict[str, dict[str, int]] = {}
-        for r in self._run(
-            'SELECT host, event, COUNT(*) AS n FROM throttle_event GROUP BY host, event'
-        ):
-            counts.setdefault(r['host'], {})[r['event']] = r['n']
-        return counts
-
-    def throttle_events(self, limit: int = 200) -> list[dict[str, Any]]:
-        rows = self._run(
-            'SELECT * FROM throttle_event ORDER BY id DESC LIMIT ?', (limit,)
-        )
-        return [dict(r) for r in reversed(rows)]

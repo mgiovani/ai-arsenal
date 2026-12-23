@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from anything_to_skill.laya import client
 
 LETTERS = 26
@@ -47,3 +49,17 @@ def ask_many(
     state: str, specs: dict[str, tuple[str, list[str]]]
 ) -> dict[str, tuple[int, float] | None]:
     return {name: agree(*pair) for name, pair in ask_probs(state, specs).items()}
+
+
+@dataclass
+class _Tally:
+    asked: int = 0
+    agreed: int = 0
+
+    def check(self, state: str, instructions: str, options: list[str]) -> int | None:
+        self.asked += 1
+        picked = ask_many(state, {'q': (instructions, options)})['q']
+        if picked is None:
+            return None
+        self.agreed += 1
+        return picked[0]

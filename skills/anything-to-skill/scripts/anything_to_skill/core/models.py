@@ -108,3 +108,41 @@ class Finding:
     line: int | None = None
     # 'hard' or 'warn'
     severity: str = 'warn'
+
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS unit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    uri TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL DEFAULT 'page',
+    parent INTEGER,
+    depth INTEGER NOT NULL DEFAULT 0,
+    priority REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at REAL NOT NULL DEFAULT 0,
+    etag TEXT,
+    last_modified TEXT,
+    sha TEXT,
+    md_path TEXT,
+    title TEXT,
+    tokens INTEGER NOT NULL DEFAULT 0,
+    hint TEXT NOT NULL DEFAULT '{}',
+    meta TEXT NOT NULL DEFAULT '{}',
+    error TEXT,
+    updated REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS unit_status_next ON unit (status, next_at);
+CREATE INDEX IF NOT EXISTS unit_claim ON unit (status, source, priority DESC, id);
+CREATE TABLE IF NOT EXISTS throttle_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    host TEXT NOT NULL,
+    event TEXT NOT NULL,
+    status INTEGER,
+    wait REAL NOT NULL DEFAULT 0,
+    detail TEXT
+);
+"""

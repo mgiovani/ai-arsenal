@@ -13,7 +13,8 @@ from anything_to_skill.core.workspace import Workspace
 from anything_to_skill.laya import apply, client
 from anything_to_skill.laya.questions import ask_many
 from anything_to_skill.plan.priority import goal_keywords
-from anything_to_skill.plan.tree import GENERAL, USER_DROPS_KEY, VIDEOS
+from anything_to_skill.plan.sections import GENERAL, VIDEOS
+from anything_to_skill.plan.tree import USER_DROPS_KEY
 
 PREVIEW_CHARS = 800  # ~200 tokens
 CALIBRATION_SIZE = 20

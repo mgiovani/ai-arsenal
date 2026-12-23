@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from optimize_ai_setup.claude_code.cache_checks import check_cache, check_rebuilds
 from optimize_ai_setup.claude_code.memory import check_memory
 from optimize_ai_setup.claude_code.settings import check_env_and_settings
 from optimize_ai_setup.claude_code.skills_mcp import (
@@ -15,12 +16,10 @@ from optimize_ai_setup.claude_code.skills_mcp import (
 )
 from optimize_ai_setup.claude_code.transcript import load_all_sessions
 from optimize_ai_setup.claude_code.usage_checks import (
-    check_cache,
     check_effort,
     check_hooks,
     check_longctx,
     check_model_mix,
-    check_rebuilds,
     check_startup,
 )
 from optimize_ai_setup.model import Finding, make_finding

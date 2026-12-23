@@ -8,8 +8,9 @@ from anything_to_skill.core import tokens
 from anything_to_skill.core.workspace import Workspace
 from anything_to_skill.emit.verify import _skill_dir
 from anything_to_skill.plan.brief import CODE_PREVIEW_LINES, _code_blocks, _cut, fenced
-from anything_to_skill.plan.pack import FENCE, real_headings
+from anything_to_skill.plan.markdown import FENCE
 from anything_to_skill.plan.priority import goal_keywords
+from anything_to_skill.plan.summary import real_headings
 from anything_to_skill.scan import injection
 
 TOTAL_TOKENS = 10000
