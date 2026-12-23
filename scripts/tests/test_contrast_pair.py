@@ -1,5 +1,3 @@
-"""Tests for the ad-hoc ``--pair`` mode of the design-tokens contrast script."""
-
 import importlib.util
 from pathlib import Path
 from types import ModuleType

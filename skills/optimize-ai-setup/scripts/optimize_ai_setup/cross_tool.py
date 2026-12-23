@@ -1,6 +1,3 @@
-"""Checks that span more than one harness: duplicated memory instructions and
-a literal secret sitting in a committed MCP config."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

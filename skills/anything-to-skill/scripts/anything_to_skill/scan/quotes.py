@@ -75,12 +75,11 @@ MAX_NAV_CONTENT_WORDS = 2
 
 
 def normalize(text: str) -> str:
-    """Collapse whitespace, curly quotes and blockquote `> ` markers so verbatim checks ignore reflow."""
+    # ignore reflow in verbatim checks
     return ' '.join(_QUOTE_LEAD.sub('', text.translate(_PUNCT)).split())
 
 
 def is_connective(sentence: str) -> bool:
-    """Navigation or transition prose ("See `x.md` for details.") that carries no claim to source."""
     rest = _MD_LINK.sub(' ', sentence)
     content = [w for w in re.findall(r"[a-z][a-z'-]+", rest.lower()) if w not in _FILLER]
     if len(content) <= MAX_NAV_CONTENT_WORDS:
@@ -90,7 +89,6 @@ def is_connective(sentence: str) -> bool:
 
 
 def load_corpus(store: Store) -> dict[int, str]:
-    """Normalized markdown of every finished unit, keyed by unit id."""
     return {
         u.id: normalize(store.read_markdown(u.id))
         for u in store.units(status='done')
@@ -99,7 +97,7 @@ def load_corpus(store: Store) -> dict[int, str]:
 
 
 def _split_fences(text: str) -> tuple[str, list[tuple[int, str]]]:
-    """Return (text with fenced lines blanked so line numbers hold, [(start line, body)])."""
+    # fenced lines blanked so line numbers hold
     prose: list[str] = []
     blocks: list[tuple[int, str]] = []
     fence = ''
@@ -135,14 +133,12 @@ def _quote_problem(quote: str) -> str | None:
 
 
 def _claim_before(prose: str, start: int) -> str:
-    """The list item or paragraph a marker closes, up to the marker."""
     para = prose[prose.rfind('\n\n', 0, start) + 1 : start]
     last = list(_BULLET.finditer(para))
     return para[last[-1].start() :] if last else para
 
 
 def _style(prose: str, start: int, quote: str, line: int) -> list[Finding]:
-    """Warnings for a legal marker that is weak evidence: cut mid-clause, or echoing its own claim."""
     out = []
     if len(quote.split()) < MIN_QUOTE_WORDS:
         out.append(
@@ -167,10 +163,7 @@ def _style(prose: str, start: int, quote: str, line: int) -> list[Finding]:
 def verify(
     text: str, store: Store, corpus: dict[int, str] | None = None
 ) -> list[Finding]:
-    """Check code blocks and `(src: <id> "quote")` markers verbatim against stored units.
-
-    Hard findings block emit; `warn` ones flag quotes that are legal but weak.
-    """
+    # hard findings block emit; warn means weak
     if corpus is None:
         corpus = load_corpus(store)
     prose, blocks = _split_fences(text)
@@ -212,7 +205,6 @@ def verify(
 
 
 def verify_links(text: str, base_dir: Path) -> list[Finding]:
-    """Re-check rewritten markers: the linked file must exist and contain the quote."""
     prose, _ = _split_fences(text)
     findings: list[Finding] = []
     for m in _LINK.finditer(prose):
@@ -243,11 +235,7 @@ def rewrite_markers(
     links: dict[int, str],
     locate: Callable[[int, str], str | None] | None = None,
 ) -> str:
-    """Rewrite src markers to relative links; `locate(id, quote)` beats `links[id]`.
-
-    Markers with no known target stay as they are so verify reports them.
-    """
-
+    # unknown targets stay so verify reports them
     def swap(m: re.Match[str]) -> str:
         uid, quote = int(m.group(1)), m.group(2)
         target = locate(uid, quote) if locate else None

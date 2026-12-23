@@ -8,10 +8,6 @@
 #   "laya",
 # ]
 # ///
-"""ingest_youtube with the local Laya model ranking which channel or playlist videos to fetch.
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

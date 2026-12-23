@@ -1,6 +1,3 @@
-"""CC-MEMORY: the CLAUDE.md/.claude/rules chain Claude Code always loads,
-walked the same way the harness itself resolves it (including @-imports)."""
-
 from __future__ import annotations
 
 import re
@@ -52,9 +49,7 @@ def collect_memory_files(home: Path, project: Path) -> dict[Path, str]:
     if rules_dir.is_dir():
         candidates.extend(sorted(rules_dir.glob('*.md')))
 
-    # Claude Code loads CLAUDE.md walking every ancestor directory up to (not
-    # including) the filesystem root, not just up to the project's git root,
-    # so ~/CLAUDE.md loads for any project under the home dir.
+    # Harness walks every ancestor, not just git-root.
     walked: list[Path] = []
     current = project
     while True:

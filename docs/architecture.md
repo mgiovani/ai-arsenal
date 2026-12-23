@@ -1,6 +1,6 @@
 # Claude Code Arsenal Architecture
 
-Last updated: 2026-02-13 · Version: 3.1.0 · Authors: Giovani Moutinho
+Last updated: 2026-02-13, Version: 3.1.0, Authors: Giovani Moutinho
 
 ## Overview
 

@@ -14,15 +14,15 @@ contract below wins.
   alias resolves to the referenced token's value, with no circular chains.
 - Reserved dollar-keys: `$value`, `$type`, `$description`, `$extensions`, `$deprecated`.
 - Value shapes used here:
-  - `color` → the canonical DTCG 2025.10 form is the structured object
+  - `color`: the canonical DTCG 2025.10 form is the structured object
     `{ "colorSpace": "srgb", "components": [r,g,b] }` with components in `[0,1]` (an optional `hex`
     key may sit *inside* that object as a fallback). A bare top-level `#hex` string is not a
     conformant 2025.10 `$value`; this repo's `contrast.py` accepts one only as a convenience, and
     `dtcg_validate.py` does not check value shapes, so do not rely on it. OKLCH is fine for
     exploration, but export an sRGB/hex-compatible value so `contrast.py` and downstream tools can
     read it.
-  - `dimension` → `{ "value": <number>, "unit": "px" | "rem" }` (only px/rem).
-  - `fontFamily` → a string or an array of strings. `fontWeight` → a number `[1,1000]` or a
+  - `dimension`: `{ "value": <number>, "unit": "px" | "rem" }` (only px/rem).
+  - `fontFamily`: a string or an array of strings. `fontWeight`: a number `[1,1000]` or a
     named string (`"bold"` = 700).
 - DTCG JSON is always the source of truth. Any other artifact (DESIGN.md, Tailwind/CSS export) is
   derived from it.
@@ -88,6 +88,6 @@ convention instead: purpose, props/states, a11y notes, usage examples, do/don't,
 
 ## Handoff: a live pipeline, not a one-shot document
 
-Recommend the live pipeline for in-session work: Figma Code Connect → Dev Mode MCP → AI editor →
+Recommend the live pipeline for in-session work: Figma Code Connect, Dev Mode MCP, AI editor, then
 human polish, reconciled against the versioned `tokens.dtcg.json` as the durable source of truth,
 not a one-time "handoff" export.

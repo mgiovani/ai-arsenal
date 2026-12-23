@@ -1,10 +1,4 @@
-"""Stages 2 and 3 of the video ranking funnel.
-
-Stage 1 (run.rank) judges every listed title. Stage 2 reads the description, chapter titles and
-tags of the best N1; stage 3 reads a few transcript excerpts of the best N2. Each stage asks Laya
-the same two-option question as stage 1, so their scores blend directly. A stage that gets
-throttled or errors stops where it is and the earlier stages' scores stand.
-"""
+# throttle or error keeps earlier stages' scores
 
 import re
 import time
@@ -27,11 +21,10 @@ _URL = re.compile(r'https?://\S+')
 
 @dataclass
 class Evidence:
-    """What the funnel learned about one video. `vtt` is None when captions were never
-    asked for and '' when the video has none; `info` is {} when its metadata was unreadable."""
-
+    # vtt None: never asked; '': none exist
     info: dict[str, Any] | None = None
     vtt: str | None = None
+    # info {}: metadata was unreadable
     meta: float | None = None
     text: float | None = None
 
@@ -41,11 +34,10 @@ def _title(entry: dict[str, Any]) -> str:
 
 
 class _ThrottledError(Exception):
-    """yt-dlp was still throttled after a back-off: stop the stage."""
+    pass
 
 
 def describe(title: str, info: dict[str, Any]) -> str:
-    """Judgeable text for a video: title, description head, chapter titles and tags."""
     description = ' '.join(_URL.sub('', info.get('description') or '').split())
     chapters = [c.get('title', '') for c in info.get('chapters') or []][:CHAPTERS_SHOWN]
     lines = [
@@ -73,8 +65,6 @@ def windows(
     chapters: list[dict[str, Any]],
     match: Callable[[str], int],
 ) -> list[str]:
-    """Up to three ~300-token excerpts: the start, the middle, and the chapter that mentions the
-    goal most (the three-quarter mark when no chapter does). Overlapping ones are dropped."""
     if not cues:
         return []
     third = len(cues) * 3 // 4
@@ -93,8 +83,6 @@ def windows(
 
 
 class Funnel:
-    """Fetches the evidence for stages 2 and 3 and keeps it per video url."""
-
     def __init__(
         self,
         ranker: Any,
@@ -113,11 +101,9 @@ class Funnel:
         return self.evidence.setdefault(entry['url'], Evidence())
 
     def merged(self, entry: dict[str, Any]) -> dict[str, Any]:
-        """The entry with whatever metadata stage 2 found, for keyword matching."""
         return {**entry, **(self.get(entry).info or {})}
 
     def _polite(self, call: Callable[[], Any]) -> Any:
-        """One yt-dlp call after a pause; a 429/403 is logged, waited out and retried once."""
         time.sleep(PAUSE_S)
         try:
             return call()
@@ -153,7 +139,6 @@ class Funnel:
             return None
 
     def read_metadata(self, entries: list[dict[str, Any]], picks: list[int]) -> None:
-        """Stage 2: score the description and chapters of the entries at `picks`."""
         self.log(f'ranking stage 2: reading metadata of {len(picks)} videos')
         scored: list[int] = []
         try:
@@ -169,7 +154,6 @@ class Funnel:
         self.report['meta'] = {'asked': len(picks), 'scored': len(scores or [])}
 
     def read_transcripts(self, entries: list[dict[str, Any]], picks: list[int]) -> None:
-        """Stage 3: score excerpts of the captions (never speech recognition) at `picks`."""
         self.log(f'ranking stage 3: reading captions of {len(picks)} videos')
         scored = 0
         try:

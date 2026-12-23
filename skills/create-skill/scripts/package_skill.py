@@ -2,21 +2,6 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""
-Package a skill into a distributable .skill zip file.
-
-Creates a zip archive suitable for sharing or publishing to skills.sh.
-
-Includes: SKILL.md, scripts/, references/, assets/
-Excludes: evals/ (root level), __pycache__, .git, *.pyc, node_modules, .DS_Store
-
-Usage:
-    uv run package_skill.py <skill_path> [--output <output_dir>]
-
-Exit codes:
-    0 - success
-    1 - failure
-"""
 
 import sys
 import zipfile
@@ -34,19 +19,6 @@ INCLUDE_SUBDIRS = {'scripts', 'references', 'assets'}
 
 
 def package_skill(skill_path: str | Path, output_dir: str | Path | None = None) -> Path:
-    """Package a skill into a .skill zip file.
-
-    Args:
-        skill_path: Path to the skill directory
-        output_dir: Where to write the .skill file (defaults to parent of skill_path)
-
-    Returns:
-        Path to the created .skill file
-
-    Raises:
-        FileNotFoundError: If SKILL.md doesn't exist
-        ValueError: If validation fails
-    """
     skill_path = Path(skill_path).resolve()
     skill_md = skill_path / 'SKILL.md'
 
@@ -80,7 +52,6 @@ def package_skill(skill_path: str | Path, output_dir: str | Path | None = None) 
 
 
 def _validate_before_packaging(skill_path: Path) -> None:
-    """Run quick_validate.py before packaging. Raises ValueError on failure."""
     import subprocess  # noqa: PLC0415
 
     validator = Path(__file__).parent / 'quick_validate.py'
@@ -111,7 +82,6 @@ def _add_directory(
     skill_name: str,
     relative_base: str,
 ) -> None:
-    """Recursively add a directory to the zip, respecting exclusions."""
     for item in sorted(directory.rglob('*')):
         # Check exclusions
         if _should_exclude(item):
@@ -123,7 +93,6 @@ def _add_directory(
 
 
 def _should_exclude(path: Path) -> bool:
-    """Return True if this path should be excluded from the package."""
     # Check each component of the path
     for part in path.parts:
         if part in EXCLUDE_DIRS:
@@ -139,7 +108,6 @@ def _should_exclude(path: Path) -> bool:
 
 
 def _parse_args() -> tuple[Path, Path | None]:
-    """Parse command line arguments."""
     args = sys.argv[1:]
 
     if len(args) < 1:

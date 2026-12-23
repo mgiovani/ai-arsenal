@@ -46,7 +46,7 @@ A trailing `--tier brief|one-pager|big` and/or `--intent validation|execution` o
 ## Prerequisites & fallback
 
 Parallel research and discovery use the `Task` tool with `Explore`/haiku subagents. No `Task` tool? Run
-every research and discovery step inline, sequentially: the phase → gate → phase structure below is the
+every research and discovery step inline, sequentially: the phase-gate-phase structure below is the
 workflow; subagents are just how it parallelizes.
 
 ## Lean by default
@@ -77,7 +77,7 @@ team/system, stop and restart in `prd-full.md` rather than bloating the one-page
 
 ## Workflow
 
-Four phases: Discover → Decide → ═authorization gate═ → Author → Validate.
+Four phases: Discover, Decide, Author, Validate. An authorization gate sits between Decide and Author.
 
 ### Phase: Discover
 
@@ -91,7 +91,7 @@ under docs/. Return a structured summary, each finding tagged CONFIRMED | INFERR
 ```
 
 Tag every finding CONFIRMED / INFERRED / UNKNOWN: never present an inference as a fact. Pick the
-discovery mode by context: cold start → 3-5 lettered clarifying questions; warm start → synthesize from the
+discovery mode by context. Cold start: 3-5 lettered clarifying questions. Warm start: synthesize from the
 conversation + a quick repo scan, then run a lightweight gap check.
 
 Gate-zero: does this even need a written doc? For a one-line change, a bug-shaped fix, or anything
@@ -110,8 +110,8 @@ Being willing to talk the user out of a doc is the point of gate-zero.
    (competitors, technical options, regulatory, platform, accessibility). Each returns rows
    `finding | source URL | date | confidence | implication` and invents nothing. Merge them as `finding`
    rows in the one decision log (`assets/templates/decision-log.md`). Cite every externally-derived claim.
-3. Interview: ask the open decisions in dependency order (vision → problem → users → scope → journeys →
-   architecture → non-functional → metrics), each via `AskUserQuestion` with the `decision-question.md`
+3. Interview: ask the open decisions in dependency order (vision, problem, users, scope, journeys,
+   architecture, non-functional, metrics), each via `AskUserQuestion` with the `decision-question.md`
    template (decision, evidence, a recommendation with rationale, alternatives). Record answers as
    `decision`/`assumption`/`question` rows in the same log. Keep facts, assumptions, and recommendations
    separate: a recommendation never hardens into a requirement without an approved decision. For the
@@ -187,13 +187,13 @@ Never boundary list, then separately records the project's own conventions.
 - `references/requirement-standards.md`: the six-category ID scheme, requirement quality, the one decision log
 - `references/frameworks.md`: opt-in prioritization (JTBD/Kano/MoSCoW/RICE) & metrics (NSM/HEART/AARRR) pipelines
 - `assets/templates/`: brief, one-pager, prfaq, prd-full, requirement, decision-question, decision-log, alignment-summary, agent-contract, prd-root
-- `scripts/scaffold.py` · `scripts/validate.py` · `scripts/hygiene.py`
+- `scripts/scaffold.py`, `scripts/validate.py`, `scripts/hygiene.py`
 
 ## Boundaries
 
-- The design half (IA, flows, screens, states) → `product-design-spec`.
-- The visual token system (DTCG / DESIGN.md) → `product-design-tokens`.
-- A single architecture/decision record → `docs-adr` (records a made decision) or `docs-rfc` (proposes one).
-- A lightweight spec that immediately precedes coding → `implement-feature`.
-- Auditing an existing design's UX → `review-design`. Rendering visual assets → `codex-imagegen`.
+- The design half (IA, flows, screens, states): `product-design-spec`.
+- The visual token system (DTCG / DESIGN.md): `product-design-tokens`.
+- A single architecture/decision record: `docs-adr` (records a made decision) or `docs-rfc` (proposes one).
+- A lightweight spec that immediately precedes coding: `implement-feature`.
+- Auditing an existing design's UX: `review-design`. Rendering visual assets: `codex-imagegen`.
 - WHAT/WHY only, never HOW. Writes no application code.

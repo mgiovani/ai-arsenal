@@ -47,7 +47,7 @@ A trailing `--tier small|medium|big` overrides the size assessment.
 ## Prerequisites & fallback
 
 Component-library detection and flow research use the `Task` tool with `Explore`/haiku subagents. No `Task`
-tool? Run every detection and research step inline, sequentially: the phase → gate → phase structure below
+tool? Run every detection and research step inline, sequentially: the phase-gate-phase structure below
 is the workflow; subagents are just how it parallelizes.
 
 ## Gate: an approved PRD is the source of truth
@@ -107,8 +107,8 @@ Four phases carry the work: Discover, thin-slice one journey, a plan gate, then 
 ### Phase: Discover
 
 Read the approved PRD and harvest its requirement IDs. Detect the component library (above). Pick the
-discovery mode by context: cold start → 3-5 lettered clarifying questions (terse answers like `1A,2C`); warm
-start → synthesize from the conversation + a repo scan, then run a lightweight gap check. Tag every finding
+discovery mode by context. Cold start: 3-5 lettered clarifying questions (terse answers like `1A,2C`). Warm
+start: synthesize from the conversation + a repo scan, then run a lightweight gap check. Tag every finding
 CONFIRMED / INFERRED / UNKNOWN: never present an inference as a fact.
 
 ### Phase: Thin-slice one journey
@@ -181,9 +181,9 @@ a11y-keyboard / responsive / acceptance-criteria field, or a screen that traces 
 
 ## Boundaries
 
-- The requirements themselves → `product-prd`.
-- The visual token system (DTCG / DESIGN.md) → `product-design-tokens`.
-- A UX / accessibility critique of an existing or rendered UI → `review-design`.
-- Rendering illustrative assets, mockups, heroes, or icons → `codex-imagegen`.
-- Building the UI → `implement-feature`.
+- The requirements themselves: `product-prd`.
+- The visual token system (DTCG / DESIGN.md): `product-design-tokens`.
+- A UX / accessibility critique of an existing or rendered UI: `review-design`.
+- Rendering illustrative assets, mockups, heroes, or icons: `codex-imagegen`.
+- Building the UI: `implement-feature`.
 - Enforces the source-of-truth hierarchy (approved requirement > design spec > mockup). Writes no application code.

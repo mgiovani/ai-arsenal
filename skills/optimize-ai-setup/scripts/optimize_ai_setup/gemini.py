@@ -1,5 +1,3 @@
-"""Gemini CLI: settings.json MCP servers plus the GEMINI.md context chain."""
-
 from __future__ import annotations
 
 import shutil
@@ -21,8 +19,7 @@ if TYPE_CHECKING:
 
 
 def detect_gemini(_home: Path, _project: Path) -> bool:
-    # ~/.gemini (settings.json, tmp/*/chats) is shared with Antigravity, so only
-    # the CLI binary proves Gemini CLI is installed.
+    # ~/.gemini is shared with Antigravity; need binary.
     return shutil.which('gemini') is not None
 
 

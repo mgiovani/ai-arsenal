@@ -7,10 +7,9 @@ import sys
 from typing import Any
 
 MAX_LISTING = 500
-# A bare channel URL is only its front page; the tabs hold the videos. Live streams and shorts
-# are separate listings that a `/videos`-only fetch never sees (143 of 299 on one real channel).
+# front page lacks streams/shorts; list every tab
 CHANNEL_TABS = ('videos', 'streams', 'shorts')
-# Modest pause between requests inside one yt-dlp run; YouTube throttles bursts per IP.
+# YouTube throttles request bursts per IP
 SLEEP_REQUESTS = '1'
 _CHANNEL_ROOT = re.compile(
     r'^(https?://[^/]+/(?:@[^/]+|channel/[^/]+|c/[^/]+|user/[^/]+))/?$'
@@ -53,14 +52,14 @@ _INFO_KEYS = (
 
 
 class YtDlpError(RuntimeError):
-    """A yt-dlp failure with an actionable message; permanent ones are not worth retrying."""
+    # permanent failures are not worth retrying
 
     def __init__(
         self, message: str, *, permanent: bool = False, status: int | None = None
     ) -> None:
         super().__init__(message)
         self.permanent = permanent
-        self.status = status  # 429 or 403: YouTube pushing back, worth a throttle event
+        self.status = status  # 429/403: YouTube pushback, log a throttle event
 
     @property
     def throttled(self) -> bool:
@@ -79,7 +78,7 @@ def explain(stderr: str) -> YtDlpError:
 
 
 def _command() -> list[str]:
-    # A module call finds the yt-dlp that `uv run --script` installed for this interpreter.
+    # module call finds uv-installed yt-dlp for interpreter
     if importlib.util.find_spec('yt_dlp'):
         return [sys.executable, '-m', 'yt_dlp']
     if path := shutil.which('yt-dlp'):
@@ -88,7 +87,7 @@ def _command() -> list[str]:
 
 
 def ytdlp(args: list[str], url: str, timeout: float = 180) -> subprocess.CompletedProcess:
-    """Run yt-dlp; `--` keeps a hostile URL from being read as an option."""
+    # `--` stops hostile URLs being read as options
     try:
         proc = subprocess.run(
             [*_command(), *args, '--', url],
@@ -140,12 +139,7 @@ def _list_tab(url: str) -> list[dict[str, Any]]:
 
 
 def list_videos(url: str) -> list[dict[str, Any]]:
-    """yt-dlp --flat-playlist -J entries for a video, playlist or channel URL.
-
-    A bare channel lists every tab (videos, streams, shorts). A tab the channel lacks is
-    skipped, but a throttled one raises so a partial listing is never silent, and so does a
-    channel where no tab could be listed.
-    """
+    # throttled tab raises: partial listings never silent
     if match := _CHANNEL_ROOT.match(url):
         urls = [f'{match.group(1)}/{tab}' for tab in CHANNEL_TABS]
     else:
@@ -172,7 +166,6 @@ def list_videos(url: str) -> list[dict[str, Any]]:
 
 
 def video_info(url: str) -> dict[str, Any]:
-    """yt-dlp -J for one video: chapters, description, upload date."""
     data = json.loads(
         ytdlp(['--no-playlist', '--sleep-requests', SLEEP_REQUESTS, '-J'], url).stdout
     )

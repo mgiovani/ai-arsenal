@@ -11,11 +11,8 @@ from anything_to_skill.core.models import Finding
 from anything_to_skill.core.store import Store
 from anything_to_skill.core.tokens import count
 from anything_to_skill.core.workspace import Workspace
-from anything_to_skill.emit.write import (
-    GENERIC_DESCRIPTION,
-    _frontmatter_description,
-    skill_name,
-)
+from anything_to_skill.emit.hub import GENERIC_DESCRIPTION, _frontmatter_description
+from anything_to_skill.emit.write import skill_name
 from anything_to_skill.scan import credentials, injection, quotes, unicode
 
 MAX_SKILL_LINES = 500
@@ -25,8 +22,7 @@ QUICK_VALIDATE = (
     Path(__file__).resolve().parents[4] / 'create-skill' / 'scripts' / 'quick_validate.py'
 )
 _ROUTE = re.compile(r'(?:references|assets|evals)/[\w\-./]*[\w/]')
-# An eval assertion about what the agent read or which file it named grades the process:
-# a run without the skill fails it for free while content assertions pass without the skill.
+# file/path assertions grade process, not answer content
 _PROCESS = re.compile(
     r'\b(?:references|evals)/[\w\-./]*[\w/]|\b(?:INDEX|SOURCES|SKILL)\.md\b|'
     r'^\W*(?:reads?|opens?|loads?|consults?|refers? to|cites?|'
@@ -35,7 +31,7 @@ _PROCESS = re.compile(
 )
 _IMAGE = re.compile(r'!\[[^\]]*\]\(([^)\s]+)\)')
 _INDEX_PATH = re.compile(r'^[\s\-*`]*([\w\-./]+\.md)\b')
-# Authored files carry claims, so their code and quotes are re-checked against the corpus.
+# authored claims: re-check code and quotes
 _AUTHORED = re.compile(
     r'^(?:SKILL\.md|references/best-practices\.md|references/examples/.+\.md)$'
 )
@@ -64,7 +60,6 @@ def _frontmatter_keys(text: str) -> list[str] | None:
 
 
 def _routing(rel: str, text: str, root: Path, severity: str) -> list[Finding]:
-    """Every path mentioned in SKILL.md, and every file INDEX.md lists, must exist."""
     findings = []
     if rel == 'SKILL.md':
         for path in sorted(set(_ROUTE.findall(text))):
@@ -85,7 +80,6 @@ def _routing(rel: str, text: str, root: Path, severity: str) -> list[Finding]:
 
 
 def process_assertions(raw: str, severity: str) -> list[Finding]:
-    """Assertions that check file reads or paths instead of the content of the answer."""
     try:
         cases = json.loads(raw)['evals']
     except (ValueError, KeyError, TypeError):
@@ -180,7 +174,6 @@ def _check_file(
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py verify`: scans, quote check, limits, quick_validate; non-zero on hard fails."""
     root = _skill_dir(ws, args.dir)
     if ws.full_dir.is_dir() and not (root / 'references' / 'SOURCES.md').exists():
         print(

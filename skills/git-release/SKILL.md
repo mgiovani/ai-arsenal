@@ -64,7 +64,7 @@ Release operations are high-consequence and irreversible once pushed:
 
  This is plain regex/string parsing over commit subjects, do it inline regardless of commit count, no agent needed.
 
-2. Determine version bump: load `references/semver-guide.md` for the full commit-type → bump mapping and pre-1.0 rules. The highest-priority bump wins (major > minor > patch).
+2. Determine version bump: load `references/semver-guide.md` for the full commit-type-to-bump mapping and pre-1.0 rules. The highest-priority bump wins (major > minor > patch).
 
 3. Calculate new version:
  - Parse last tag as semver (strip leading `v` if present)
@@ -109,12 +109,12 @@ Release operations are high-consequence and irreversible once pushed:
  ```
 
  Type-to-heading mapping:
- - Breaking changes (any type with `!` or `BREAKING CHANGE:`) → Breaking Changes
- - `feat` → Features
- - `fix` → Bug Fixes
- - `perf` → Performance
- - `docs` → Documentation
- - `refactor`, `style`, `test`, `build`, `ci`, `chore`, `revert`, `other` → Other Changes
+ - Breaking changes (any type with `!` or `BREAKING CHANGE:`): Breaking Changes
+ - `feat`: Features
+ - `fix`: Bug Fixes
+ - `perf`: Performance
+ - `docs`: Documentation
+ - `refactor`, `style`, `test`, `build`, `ci`, `chore`, `revert`, `other`: Other Changes
 
  Only include sections that have entries. Omit empty sections.
 

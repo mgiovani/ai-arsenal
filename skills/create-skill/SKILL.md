@@ -328,7 +328,7 @@ Before grading, list which runs produced no transcript and re-run only those; a 
 
 For model-invoked skills, the description is the trigger mechanism. Optimizing it improves precision.
 
-Use the description optimizer: it generates should/should-not-trigger queries, iterates the description against a train split via `claude -p`, then validates on a held-out test split to avoid overfitting (see the script's own docstring for the full algorithm):
+Use the description optimizer: it generates should/should-not-trigger queries, iterates the description against a train split via `claude -p`, then validates on a held-out test split to avoid overfitting (see `references/eval-system.md` for the full algorithm):
 ```bash
 uv run <skill-dir>/scripts/improve_description.py [SKILL_PATH]
 ```

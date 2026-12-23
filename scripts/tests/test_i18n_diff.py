@@ -1,5 +1,3 @@
-"""Unit tests for the i18n-check diff script, loaded by path via importlib."""
-
 import importlib.util
 import json
 from pathlib import Path

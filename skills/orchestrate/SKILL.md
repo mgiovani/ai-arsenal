@@ -112,7 +112,7 @@ Task: "Rename `Invoice` to `Bill` across models/, api/, tests/, docs/."
   ownership map = `{models/, api/, tests/, docs/}` with zero overlap.
 - Orchestrator runs the test suite, reviews all 4 diffs, commits once, alone.
 
-### Mixed build (research → plan → parallel implementation → synthesis)
+### Mixed build (research, plan, parallel implementation, synthesis)
 
 Task: "Add a new payment provider integration."
 - 1 research subtask (`Explore`/`haiku`): find the existing provider abstraction and

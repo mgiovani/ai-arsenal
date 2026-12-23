@@ -1,4 +1,4 @@
-"""The compaction eval gate: the one place the accept rule lives."""
+# the only place the accept rule lives
 
 import argparse
 import json
@@ -32,7 +32,6 @@ def add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def decide(none: float, full: float, compact: float) -> dict[str, Any]:
-    """Accept iff compact is within 0.05 of full and at least 0.1 above no skill."""
     if none > MAX_NONE + _EPS:
         decision = 'strengthen-evals'
     elif compact < full - MAX_LOSS - _EPS:
@@ -49,7 +48,6 @@ def decide(none: float, full: float, compact: float) -> dict[str, Any]:
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py compact-gate`: print and record the accept decision; non-zero unless accepted."""
     rates = (args.none, args.full, args.compact)
     if not all(0 <= r <= 1 for r in rates):
         print('compact-gate: pass rates are fractions between 0 and 1', file=sys.stderr)

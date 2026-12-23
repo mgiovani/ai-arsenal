@@ -79,9 +79,9 @@ Arguments:
 ```
 
 Mode resolution:
-- A URL argument (or `--mode live`) → live audit.
-- A PR / commit / `--all` / path (or `--mode static`) → static audit.
-- Both a URL and a codebase target present (or `--mode both`) → run both, emit two reports.
+- A URL argument (or `--mode live`): live audit.
+- A PR / commit / `--all` / path (or `--mode static`): static audit.
+- Both a URL and a codebase target present (or `--mode both`): run both, emit two reports.
 
 For static PR/commit scope, get changed files:
 ```bash
@@ -178,9 +178,9 @@ After all agents complete:
 
 Generate a markdown report per the template in [references/report-template.md](references/report-template.md).
 
-- Live audit → `design-report-live.md`
-- Static audit → `design-report-static.md`
-- Both modes → produce **both** files.
+- Live audit: `design-report-live.md`
+- Static audit: `design-report-static.md`
+- Both modes: produce **both** files.
 
 ### Phase 6: Verification & Quality Gate
 

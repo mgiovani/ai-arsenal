@@ -1,4 +1,4 @@
-"""Evals are frozen before compaction so no-skill, full and compact runs are graded on one set."""
+# frozen pre-compaction: all three runs share evals
 
 import argparse
 import json
@@ -21,7 +21,6 @@ def add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def cases(raw: str) -> list[dict[str, Any]]:
-    """The eval cases of an evals.json text; ValueError when it is not one."""
     try:
         items = json.loads(raw)['evals']
     except (ValueError, KeyError, TypeError) as exc:
@@ -39,12 +38,8 @@ def load(ws: Workspace) -> str | None:
 
 
 def sync(ws: Workspace, source: Path, *, force: bool = False) -> str | None:
-    """Freeze `source`'s evals.json (once, or again with `force`) and copy it verbatim into compact/.
-
-    Also writes eval-prompts.json (ids and prompts only): eval executors read that, never the assertions.
-    Returns the frozen text, or None when there is nothing to freeze.
-    """
     src = source / 'evals' / 'evals.json'
+    # executors read eval-prompts.json, never the assertions
     if (force or load(ws) is None) and src.is_file():
         text = src.read_text('utf-8')
         cases(text)
@@ -64,7 +59,6 @@ def sync(ws: Workspace, source: Path, *, force: bool = False) -> str | None:
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py evals-freeze`: freeze the emitted skill's evals for the compaction gate."""
     source = layout.original_dir(ws, _skill_dir(ws, None))
     src = source / 'evals' / 'evals.json'
     old = load(ws)

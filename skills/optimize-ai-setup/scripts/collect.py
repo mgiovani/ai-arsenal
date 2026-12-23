@@ -2,16 +2,7 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Deterministic, stdlib-only evidence collector for the optimize-ai-setup skill.
-
-Reads configs and session logs for every installed AI coding harness on this
-machine and prints a compact, secret-free evidence report. No LLM reads raw
-logs or configs directly: it only reads this report.
-
-The actual checks live in the ``optimize_ai_setup`` package next to this
-file; this is a thin entry point so ``npx skills add``-style copies of this
-skill directory stay self-contained with no install step.
-"""
+# Secret-free output: the LLM reads only it.
 
 from __future__ import annotations
 

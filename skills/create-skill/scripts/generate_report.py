@@ -6,25 +6,6 @@
 #   "rich",
 # ]
 # ///
-"""
-Generate a Rich terminal report from eval grading results.
-
-Reads grading.json files from evals/results/ and produces:
-- Per-eval pass/fail table with scores
-- Aggregated metrics (mean score, pass rate, comparison verdicts)
-- Summary of which assertions consistently fail
-- Optional HTML export
-
-Usage:
-    uv run python skills/create-skill/scripts/generate_report.py <skill_path>
-    uv run python skills/create-skill/scripts/generate_report.py <skill_path> --html
-    uv run python skills/create-skill/scripts/generate_report.py <skill_path> \\
-        --previous-workspace <prev_path>
-
-Exit codes:
-    0 - report generated
-    1 - no grading results found
-"""
 
 from __future__ import annotations
 
@@ -33,10 +14,13 @@ import sys
 from pathlib import Path
 
 import click
+from html_report import generate_html_report
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
+
+USAGE = """Generate a report from eval grading results."""
 
 console = Console()
 
@@ -49,7 +33,6 @@ ASSERTION_PASS_THRESHOLD = 0.7
 
 
 def load_grading_results(skill_path: Path) -> list[dict]:
-    """Load all grading.json files from evals/results/."""
     results_dir = skill_path / 'evals' / 'results'
     if not results_dir.exists():
         return []
@@ -70,7 +53,6 @@ def load_grading_results(skill_path: Path) -> list[dict]:
 
 
 def compute_metrics(results: list[dict]) -> dict:
-    """Compute aggregated metrics from grading results."""
     if not results:
         return {}
 
@@ -106,7 +88,6 @@ def compute_metrics(results: list[dict]) -> dict:
 
 
 def print_eval_table(results: list[dict]) -> None:
-    """Print per-eval results table."""
     table = Table(title='Eval Results', show_header=True, header_style='bold')
     table.add_column('Eval ID', style='cyan', min_width=12)
     table.add_column('Score', justify='center', min_width=7)
@@ -157,7 +138,6 @@ def print_eval_table(results: list[dict]) -> None:
 
 
 def print_metrics_panel(metrics: dict) -> None:
-    """Print aggregated metrics in a panel."""
     lines = [
         f'[bold]Total Evals:[/bold] {metrics["total_evals"]}',
         f'[bold]Mean Score:[/bold] {metrics["mean_score"]}/5 '
@@ -181,7 +161,6 @@ def print_metrics_panel(metrics: dict) -> None:
 
 
 def print_failing_assertions(metrics: dict) -> None:
-    """Print assertions that consistently fail."""
     stats = metrics.get('assertion_stats', {})
     failing = {
         assertion: data
@@ -208,7 +187,6 @@ def print_failing_assertions(metrics: dict) -> None:
 
 
 def compare_with_previous(current_metrics: dict, prev_path: Path) -> None:
-    """Compare current metrics with a previous run."""
     prev_metrics_file = prev_path / 'evals' / 'metrics.json'
     if not prev_metrics_file.exists():
         console.print(
@@ -235,7 +213,6 @@ def compare_with_previous(current_metrics: dict, prev_path: Path) -> None:
 
 
 def save_metrics(skill_path: Path, metrics: dict) -> None:
-    """Save aggregated metrics to evals/metrics.json."""
     from datetime import UTC, datetime  # noqa: PLC0415
 
     metrics_with_meta = {
@@ -249,53 +226,7 @@ def save_metrics(skill_path: Path, metrics: dict) -> None:
     console.print(f'[dim]Metrics saved to {metrics_file}[/dim]')
 
 
-def generate_html_report(skill_path: Path, results: list[dict], metrics: dict) -> Path:
-    """Generate a simple HTML report."""
-    html_path = skill_path / 'evals' / 'report.html'
-
-    rows = []
-    for result in sorted(results, key=lambda r: r.get('eval_id', '')):
-        eval_id = result.get('eval_id', '')
-        score = result.get('score', 0)
-        comparison = result.get('comparison', '')
-        verdict_map = {
-            'output_a_better': 'With-Skill Better',
-            'output_b_better': 'Baseline Better',
-            'equivalent': 'Equivalent',
-        }
-        expectations = result.get('expectations', [])
-        passed = sum(1 for e in expectations if e.get('output_a_pass'))
-        total = len(expectations)
-
-        rows.append(
-            f'<tr><td>{eval_id}</td><td>{score}/5</td>'
-            f'<td>{verdict_map.get(comparison, comparison)}</td>'
-            f'<td>{passed}/{total}</td>'
-            f'<td>{result.get("eval_feedback", "")}</td></tr>'
-        )
-
-    html = f"""<!DOCTYPE html>
-<html><head><title>Eval Report: {skill_path.name}</title>
-<style>body{{font-family:sans-serif;max-width:1000px;margin:2em auto;}}
-table{{border-collapse:collapse;width:100%;}}
-th,td{{border:1px solid #ccc;padding:8px;text-align:left;}}
-th{{background:#f5f5f5;}}</style></head>
-<body>
-<h1>Eval Report: {skill_path.name}</h1>
-<h2>Metrics</h2>
-<p>Total Evals: {metrics.get('total_evals', 0)} | Mean Score: {metrics.get('mean_score', 0)}/5 | With-Skill Wins: {metrics.get('with_skill_wins', 0)}</p>
-<h2>Results</h2>
-<table>
-<tr><th>ID</th><th>Score</th><th>Verdict</th><th>Assertions</th><th>Feedback</th></tr>
-{''.join(rows)}
-</table>
-</body></html>"""
-
-    html_path.write_text(html, encoding='utf-8')
-    return html_path
-
-
-@click.command()
+@click.command(help=USAGE)
 @click.argument('skill_path', type=click.Path(exists=True, path_type=Path))
 @click.option('--html', 'export_html', is_flag=True, help='Export HTML report')
 @click.option(
@@ -306,7 +237,6 @@ th{{background:#f5f5f5;}}</style></head>
     help='Path to previous skill workspace for comparison',
 )
 def main(skill_path: Path, export_html: bool, prev_path: Path | None) -> None:
-    """Generate a report from eval grading results."""
     console.print(f'[bold blue]Eval Report:[/bold blue] {skill_path.name}')
     console.print()
 

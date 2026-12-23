@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `stopslop`: lints each file right after the agent edits it and hands the findings back to the agent. The `cc-arsenal` and `cc-arsenal-review` plugins turn it on in Claude Code, for subagents too. `npx skills` users on Claude Code or Codex run the skill's `setup_hooks.py`, which previews, backs up and merges the hook config. Nothing happens unless `stopslop` is installed.
+- `refactor`: diagnoses before it changes anything. It names the code smell with evidence, picks the smallest technique that removes it, and checks design patterns against a gate that rejects unneeded ones. New references cover all 23 smells, 66 techniques and 22 patterns from refactoring.guru, paraphrased and linked. `references/patterns.md` is now `references/techniques.md`.
 
 ### Fixed
 - `stopslop`: the rule reference no longer lists groups and defaults that had gone out of date, and says that `ALL` leaves out the `opinionated` group.
@@ -100,7 +101,7 @@ Five new skills, taking the catalog from 48 to 53. Four of them (prd-to-issues, 
 ### Changed
 - Repo-wide slop cleanup: em-dashes replaced with commas or colons, or parentheses across AGENTS.md, README.md, CLAUDE.md, and CHANGELOG.md.
 - Statusline: staff-level overhaul. Removed ~3,900 lines of dead code (an entire abandoned cache subsystem, superseded flat modules, rotted dev tools) and retired the background daemon: its output had no consumers and the OAuth refresh now fires directly from the render path, non-blocking. The whole tree is shellcheck-clean, and usage percentages are now threshold-colored (green/yellow/red). The test suite was rebuilt against the live modules with shared assert helpers and glob discovery, plus full /tmp isolation (9/9 suites). Docs were consolidated into STATUSLINE.md and verified against the code, and CI gained a Linux shellcheck+test job.
-- Statusline: context moved next to the model. Line 1 now renders the context-window percentage (`📊`) immediately after the model instead of after the git/worktree components, so token usage stays glanceable next to what's consuming it. Order is now model → context → directory → git → worktree → cost → session.
+- Statusline: context moved next to the model. Line 1 now renders the context-window percentage (`📊`) immediately after the model instead of after the git/worktree components, so token usage stays glanceable next to what's consuming it. Order is now model, context, directory, git, worktree, cost, then session.
 
 ### Fixed
 - Statusline: account badge now shows without `CLAUDE_CODE_OAUTH_TOKEN`. The `CLAUDE_STATUSLINE_ACCOUNT_LABEL` badge was gated on the OAuth-token env var also being set, so accounts switched via a separate credential store (`CLAUDE_SECURESTORAGE_CONFIG_DIR`) got no badge. The label is user-set display text and now renders whenever it's set, independent of how the account was selected. Per-account usage-cache isolation and background OAuth refresh remain keyed on `CLAUDE_CODE_OAUTH_TOKEN`.
@@ -131,7 +132,7 @@ The authoring-standard overhaul. Every skill was rewritten to the Anthropic skil
 - All 41 existing skills rewritten to the Anthropic authoring standard, each gated by a per-skill baseline-vs-new eval loop (sandboxed executors, deterministic grading, human-reviewed): descriptions lead with the use case and carry explicit "Not for X (use sibling)" disambiguation across every overlapping cluster. Bodies are sub-500-line and imperative, with WHY reserved for hard boundaries and heavy detail moved to `references/<topic>.md` behind load-when links. Every skill got an anti-hallucination floor (reported numbers must come from a command actually run) and a tool-neutral core, with explicit sequential fallbacks for the orchestration skills.
 - Descriptions validated against their trigger-eval sets: the optimizer kept the rewritten description in every case measured, confirming they already trigger reliably.
 - `ship` owns "ship it" for the default feature-branch case; `gitflow` cedes that trigger and keeps release/hotfix-topology cases. ship's description folded to valid YAML and trimmed under the 1024-char cap.
-- All plugin versions bumped to 5.0.0; skill counts and variant tables regenerated across AGENTS.md, CLAUDE.md, README.md, and docs (41 → 45).
+- All plugin versions bumped to 5.0.0; skill counts and variant tables regenerated across AGENTS.md, CLAUDE.md, README.md, and docs (41 to 45).
 - Image-generation routing: `codex-imagegen` is now the default image generator for any implicit "generate an image / logo / hero / mascot" request (covered by the Codex subscription, no marginal cost). `nanobanana` is narrowed to explicit-invocation only, since it makes a real, billed Gemini API call; it now triggers only on "nanobanana"/"nano banana"/"gemini image generation"/`GEMINI_API_KEY`. codex-imagegen no longer references nanobanana, and oss-launch's brand stage no longer auto-falls-back to it.
 - features.md labeling convention: every skill is documented as `#### /<name>` with a single `(auto)` (also model-triggered) or `(manual)` (`disable-model-invocation: true`, slash-only) marker matched to frontmatter, plus a one-line legend, replacing the inconsistent `(model-invoked)`/`(user-invoked)` suffixes (13 of which disagreed with frontmatter).
 - Skill composition convention added to `AGENTS.md`: a skill may invoke a sibling via the Claude Code `Skill` tool, but must state the tool-neutral fallback in the same sentence (other CLIs read the sibling's `SKILL.md` as text), distinct from Task-tool subagent delegation. `ship`, `oss-launch`, `test-suite`, `git-create-pr`, and `team-implement` follow it.
@@ -142,7 +143,7 @@ One repo, any agent. cc-arsenal is now a single agent-agnostic skills repository
 
 ### Added
 - 4 new skills mined from real usage history:
-  - `ship`: "Ship train" orchestrator: review → project pre-merge checks → conventional commit → PR → CI-green, reusing the sibling git/review skills.
+  - `ship`: "Ship train" orchestrator: review, project pre-merge checks, conventional commit, PR, then CI-green, reusing the sibling git/review skills.
   - `vrt-check`: Visual regression workflow, detects the project's VRT tooling (justfile targets, Storybook test-runner, Playwright, Chromatic, Loki), triages diffs as regression vs intended change before updating snapshots.
   - `ci-local`: Replicates GitHub Actions jobs locally when Actions is unavailable or out of quota, with a parity report for steps it can't reproduce.
   - `i18n-check`: Locale completeness checker: missing/untranslated/orphan keys across locales plus hardcoded-string detection, per-framework references bundled.
@@ -258,7 +259,7 @@ Skills exclusive to cc-arsenal (10 remaining):
 ### Technical Details
 - Release: mgiovani/skills v1.0.0 published to GitHub
 - Installation: `npx skills add mgiovani/skills` or `/plugin install skills@skills-marketplace`
-- Sync format: Base SKILL.md + ENHANCEMENT.md → Merged output
+- Sync format: Base SKILL.md + ENHANCEMENT.md produce merged output
 - 14 enhanced skills (with Claude Code features) + 8 base-only skills
 
 ## [3.0.0] - 2026-02-06
@@ -275,7 +276,7 @@ Skills exclusive to cc-arsenal (10 remaining):
 - Features:
   - Auto-detects framework from package.json/pyproject.toml/requirements.txt
   - Non-destructive: updates existing sections without overwriting
-  - Target file priority: CLAUDE.md → AGENTS.md → CLAUDE.md (create)
+  - Target file priority: CLAUDE.md, AGENTS.md, then CLAUDE.md (create)
 - Usage: `/inject-docs` (auto-detect) or `/inject-docs [nextjs|fastapi]` (explicit)
 - Components:
   - SKILL.md with complete workflow (detection, injection, verification)
@@ -298,7 +299,7 @@ Skills exclusive to cc-arsenal (10 remaining):
 #### test-suite - Test Generation and Coverage Analysis
 - Category: Development (cc-arsenal-dev)
 - Type: Model-invoked (activates on "write tests", "add coverage", etc.)
-- 6-phase workflow: project discovery → coverage gap analysis → test plan → parallel test generation → quality verification → commit
+- 6-phase workflow: project discovery, coverage gap analysis, test plan, parallel test generation, quality verification, then commit
 - Supports pytest, vitest, jest, Go testing, Rust cargo test with idiomatic patterns
 - Stop hook verification: runs tests, checks coverage improvement, lints test files
 - Framework-specific patterns for fixtures, mocking, parametrized tests
@@ -316,16 +317,16 @@ Skills exclusive to cc-arsenal (10 remaining):
 #### git-release - Release Management and Changelog
 - Category: Git (cc-arsenal-git)
 - Type: User-invoked
-- 5-phase workflow: collect commits since last tag → auto-detect version bump → generate CHANGELOG.md → user approval → execute
+- 5-phase workflow: collect commits since last tag, auto-detect version bump, generate CHANGELOG.md, user approval, then execute
 - Leverages conventional commits for automatic semver bumping (breaking→major, feat→minor, fix→patch)
 - Supports 8 version file formats: package.json, pyproject.toml, Cargo.toml, setup.cfg, VERSION, build.gradle, and more
-- Generates grouped CHANGELOG entries: Breaking Changes → Features → Bug Fixes → Performance → Documentation → Other
+- Generates grouped CHANGELOG entries: Breaking Changes, Features, Bug Fixes, Performance, Documentation, then Other
 - Creates GitHub releases via `gh release create`
 
 #### gh-daily - GitHub Issues Daily Planner
 - Category: Git/GitHub (cc-arsenal-git)
 - Type: User-invoked
-- 5-phase workflow: auto-detect repo/user → gather data → priority scoring → 3 parallel agents → report generation
+- 5-phase workflow: auto-detect repo/user, gather data, priority scoring, 3 parallel agents, then report generation
 - Data sources: assigned issues, authored PRs, review requests, notifications, git log
 - Priority scoring: label weights, milestone proximity, age, blocking status
 - Output formats: detailed, brief, slack
@@ -345,10 +346,10 @@ Skills exclusive to cc-arsenal (10 remaining):
 #### ci-generate - CI/CD Workflow Generator
 - Category: Development (cc-arsenal-dev)
 - Type: User-invoked
-- 5-phase workflow: parse arguments → stack detection → research best practices → design pipeline → generate & validate
+- 5-phase workflow: parse arguments, stack detection, research best practices, design pipeline, then generate & validate
 - Supports 4 platforms: GitHub Actions, GitLab CI, CircleCI, Jenkins
 - Auto-detects: language, package manager, test framework, build system, deployment targets
-- Standard stages: lint/format/type-check → test with coverage → build → security scan → deploy
+- Standard stages: lint/format/type-check, test with coverage, build, security scan, then deploy
 - Comprehensive reference templates for Node.js, Python, Docker, monorepos, matrix testing
 
 #### review-perf - Performance Analysis
@@ -383,8 +384,8 @@ Target audience: Teams focused on code quality and compliance
 
 ### Changed
 
-- Version: 2.3.0 → 3.0.0 (major release)
-- Total skills: 22 → 31 skills (+9 new skills, +41% growth)
+- Version: 2.3.0 to 3.0.0 (major release)
+- Total skills: 22 to 31 skills (+9 new skills, +41% growth)
 - `cc-arsenal` plugin: Updated description to reflect 31 skills
 - `cc-arsenal-dev` plugin: Added 6 new skills (review-code, test-suite, refactor, review-deps, ci-generate, review-perf)
 - `cc-arsenal-git` plugin: Added 2 new skills (git-release, gh-daily), updated description to include GitHub workflow
@@ -500,7 +501,7 @@ Target audience: Teams focused on code quality and compliance
 
 - Task Management System Integration: Migrated `implement-feature` and `fix-bug` skills from `TodoWrite` to Claude Code v2.1.16's new Task Management System
   - `TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet` tools replace `TodoWrite` for dependency-aware task tracking
-  - `implement-feature`: 6-phase workflow with strict sequential dependencies (Discovery → Research → Planning → Implementation → Verification → Commit)
+  - `implement-feature`: 6-phase workflow with strict sequential dependencies (Discovery, Research, Planning, Implementation, Verification, then Commit)
   - `fix-bug`: 6-phase workflow with strict sequential chain enforcing test-driven development discipline
   - Model Selection Strategy: Haiku for token-efficient discovery/research/analysis agents, Sonnet (default) for code implementation
   - Parallel task support in implement-feature Phase 3 for independent subagent work (API, UI, tests)
@@ -509,7 +510,7 @@ Target audience: Teams focused on code quality and compliance
   - Task metadata tracking: Subagent ownership, component types, parent-child relationships, blocker reasons
 
 - project-planner Skill: New skill for breaking down large projects into dependency-aware tasks (21 total skills now)
-  - 5-phase workflow: Project Analysis → Task Breakdown → Dependency Mapping → Visualization → Progress Tracking
+  - 5-phase workflow: Project Analysis, Task Breakdown, Dependency Mapping, Visualization, then Progress Tracking
   - Mermaid diagram generation: Visual dependency graphs showing critical paths and parallel work
   - Task templates for common project types (Web Feature, API Development, Database Migration, Refactoring, Authentication System)
   - Multi-phase projects: Support for epics and milestones with metadata hierarchies
@@ -533,7 +534,7 @@ Target audience: Teams focused on code quality and compliance
   - Updated `allowed-tools`: Removed `TodoWrite`, added `TaskCreate, TaskUpdate, TaskList, TaskGet`
   - Added "Task Management" section explaining when to use tasks vs simple execution
   - Phase 0 now creates complete task structure with 6 tasks and dependencies upfront
-  - Each phase includes explicit task status updates (`in_progress` → `completed`)
+  - Each phase includes explicit task status updates (`in_progress` to `completed`)
   - Phase 3 demonstrates parallel subagent task tracking with metadata
   - Added Haiku model specification for discovery/research agents (Phases 0-1)
   - All phases end with `TaskList` call to show progress
@@ -561,7 +562,7 @@ Target audience: Teams focused on code quality and compliance
 
 ### Technical Details
 
-- Task Lifecycle: `pending` → `in_progress` → `completed` (or `deleted` for removal)
+- Task Lifecycle: `pending`, `in_progress`, then `completed` (or `deleted` for removal)
 - Dependency Enforcement: Tasks with `blockedBy` cannot start until dependencies complete
 - Metadata Usage: Track subagent ownership, component types, parent tasks, risk levels, time estimates
 - Model Selection: `model: "haiku"` for exploration/research, default (Sonnet) for code generation

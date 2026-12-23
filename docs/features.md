@@ -369,7 +369,7 @@ Real-time cost and usage tracking in your Claude Code prompt, computed fresh on 
 
 **Example:**
 ```
-🤖 Opus 5.5 │ 📊 66% │ 📁 ~/projects/cc-arsenal │ 🌿 main ● │ 💰 $3.169 │ ⏱️ 21m
+🤖 Opus 5.6 │ 📊 66% │ 📁 ~/projects/cc-arsenal │ 🌿 main ● │ 💰 $3.169 │ ⏱️ 21m
 🔄 5h: 16% → 21:00 │ 📅 7d: 39% → Dec 31 21:00
 ```
 

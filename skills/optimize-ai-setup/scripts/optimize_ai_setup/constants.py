@@ -1,5 +1,4 @@
-"""Tunables shared by more than one module. A check-specific ceiling lives next
-to the check that uses it instead; see that module for its thresholds."""
+# Check-specific ceilings live beside their check.
 
 MAX_BYTES_PER_FILE = 50 * 1024 * 1024
 MAX_SKILL_FILES = 400

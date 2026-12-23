@@ -82,7 +82,7 @@ Restart Claude Code to pick up the setting.
 ### Verification
 
 ```bash
-echo '{"model":{"id":"claude-opus-5-5","display_name":"Opus"},"workspace":{"current_dir":"'$PWD'"},"cost":{"total_cost_usd":0.043}}' \
+echo '{"model":{"id":"claude-opus-5-6","display_name":"Opus"},"workspace":{"current_dir":"'$PWD'"},"cost":{"total_cost_usd":0.043}}' \
   | bash ~/.claude/scripts/claude/statusline/statusline.sh
 ```
 
@@ -181,7 +181,7 @@ The label is independent of how you switched accounts: it renders whenever it's 
 
 ### Refresh behavior
 
-`statusline.sh` kicks off a background, non-blocking refresh (`lib/oauth_fetcher.sh`) whenever the account's usage cache is older than `OAUTH_USAGE_CACHE_TTL` (default 300s). The statusline itself only ever reads the cache (`fetch_oauth_usage_cached_only`): it never blocks on network I/O. The fetcher applies its own file locking (`flock`, with a PID-file fallback on systems without it) and exponential backoff on repeated rate-limit responses from the OAuth API (120s → 300s → 600s).
+`statusline.sh` kicks off a background, non-blocking refresh (`lib/oauth_fetcher.sh`) whenever the account's usage cache is older than `OAUTH_USAGE_CACHE_TTL` (default 300s). The statusline itself only ever reads the cache (`fetch_oauth_usage_cached_only`): it never blocks on network I/O. The fetcher applies its own file locking (`flock`, with a PID-file fallback on systems without it) and exponential backoff on repeated rate-limit responses from the OAuth API (120s, then 300s, then 600s).
 
 ### Fail-soft behavior
 

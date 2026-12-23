@@ -83,12 +83,12 @@ Each category, agent or inline:
 1. Grep for the anti-patterns for that category, restricted to the changed-file list on a PR/commit review
 2. Read each match to verify context (hot path vs. cold path - a slow pattern in init code is not the same finding as one in a request handler)
 3. On a PR/commit review, check the match's line number against that file's hunk ranges from Phase 0:
-   - Inside a hunk → a PR finding, goes through steps 4-6 into the main Findings section
-   - Outside every hunk (pre-existing code in a touched file) → skip steps 4-6's severity/fix writeup and instead route it to the separate "Pre-existing issues" bucket (Phase 4); never mix it into the main findings
+   - Inside a hunk: a PR finding, goes through steps 4-6 into the main Findings section
+   - Outside every hunk (pre-existing code in a touched file): skip steps 4-6's severity/fix writeup and instead route it to the separate "Pre-existing issues" bucket (Phase 4); never mix it into the main findings
 4. Extract the exact code snippet (5-10 lines)
 5. Classify severity (Critical/High/Medium/Low) and explain why
 6. Give 2-3 optimization approaches
-7. Estimate impact where the code supports it (e.g. "O(n²) → O(n log n)", "101 queries → 2 queries for 100 records")
+7. Estimate impact where the code supports it (e.g. "O(n²) to O(n log n)", "101 queries to 2 queries for 100 records")
 
 ### Phase 3: Consolidate & Prioritize
 

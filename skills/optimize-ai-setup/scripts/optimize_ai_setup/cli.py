@@ -1,6 +1,3 @@
-"""Orchestration: wire every harness's detect/collect pair together, sort the
-findings, and render either the text or --json report."""
-
 from __future__ import annotations
 
 import argparse

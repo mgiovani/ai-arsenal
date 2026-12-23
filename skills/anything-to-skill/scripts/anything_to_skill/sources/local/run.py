@@ -23,7 +23,7 @@ def _expand(ctx: Ctx, seed: Unit, summary: RunSummary) -> None:
     files = walk(root)
     for path in files:
         rel = path.relative_to(root) if root.is_dir() else Path(path.name)
-        # file:// URIs keep a single-file seed from colliding with its own child unit
+        # file:// URIs keep single-file seed, child distinct
         ctx.store.add_unit(
             'local',
             path.as_uri(),
@@ -43,12 +43,11 @@ def _expand(ctx: Ctx, seed: Unit, summary: RunSummary) -> None:
 
 
 def _swapped(path: Path) -> bool:
-    """walk() only kept real files; a symlink that appeared since would escape the seed."""
+    # a symlink appearing since walk() escapes seed
     return path.resolve() != path
 
 
 def _read_text(path: Path) -> tuple[str, str | None]:
-    """(text, skip reason); raises OSError when the file cannot be read."""
     if path.stat().st_size > MAX_BYTES:
         return '', 'file too large'
     raw = path.read_bytes()
@@ -90,7 +89,7 @@ def _ingest_file(ctx: Ctx, unit: Unit, summary: RunSummary) -> None:
 
 
 def _ingest(ctx: Ctx, summary: RunSummary) -> None:
-    # Seeds carry priority 100, so they are claimed first and their children follow.
+    # seeds have priority 100: claimed before children
     n = 0
     while ctx.max_pages is None or n < ctx.max_pages:
         if ctx.over_budget() or not (claimed := ctx.store.claim('local')):

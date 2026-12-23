@@ -17,7 +17,7 @@ STATUSES = (
     'blocked',
 )
 
-# Corpus-token budget per effort tier; None means mirror everything.
+# None means mirror everything
 EFFORT_BUDGET: dict[str, int | None] = {
     'quick': 50_000,
     'standard': 200_000,
@@ -29,18 +29,15 @@ _SECRET_KEY = re.compile(r'token|key|secret|pass|auth|sig|session|cred', re.IGNO
 
 
 def source_label(uri: str, path_hint: object = None) -> str:
-    """Provenance text safe to write into a shareable skill.
-
-    Web URIs lose userinfo and credential-looking query values; local paths shrink to
-    the relative path hint or the file name, so no absolute path or home directory leaks.
-    """
     parts = urlsplit(uri)
+    # output is shared: strip userinfo, secret query
     if parts.scheme in ('http', 'https'):
         host = parts.netloc.rpartition('@')[2]
         query = urlencode(
             [(k, v) for k, v in parse_qsl(parts.query) if not _SECRET_KEY.search(k)]
         )
         return parts._replace(netloc=host, query=query, fragment='').geturl()
+    # never leak absolute or home paths
     if isinstance(path_hint, str) and path_hint:
         return path_hint
     path = unquote(parts.path) if parts.scheme == 'file' else uri
@@ -96,7 +93,7 @@ class RunSummary:
     errors: list[str] = field(default_factory=list)
 
     def note(self, message: str) -> None:
-        """Record an error once, up to MAX_ERRORS, so a huge run cannot flood the summary."""
+        # capped: huge runs must not flood summary
         if message not in self.errors and len(self.errors) < MAX_ERRORS:
             self.errors.append(message)
 
@@ -106,9 +103,46 @@ class RunSummary:
 
 @dataclass
 class Finding:
-    """One scanner hit (scan/*, laya/factcheck.py); severity is 'hard' or 'warn'."""
-
     rule: str
     message: str
     line: int | None = None
+    # 'hard' or 'warn'
     severity: str = 'warn'
+
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS unit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    uri TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL DEFAULT 'page',
+    parent INTEGER,
+    depth INTEGER NOT NULL DEFAULT 0,
+    priority REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at REAL NOT NULL DEFAULT 0,
+    etag TEXT,
+    last_modified TEXT,
+    sha TEXT,
+    md_path TEXT,
+    title TEXT,
+    tokens INTEGER NOT NULL DEFAULT 0,
+    hint TEXT NOT NULL DEFAULT '{}',
+    meta TEXT NOT NULL DEFAULT '{}',
+    error TEXT,
+    updated REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS unit_status_next ON unit (status, next_at);
+CREATE INDEX IF NOT EXISTS unit_claim ON unit (status, source, priority DESC, id);
+CREATE TABLE IF NOT EXISTS throttle_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    host TEXT NOT NULL,
+    event TEXT NOT NULL,
+    status INTEGER,
+    wait REAL NOT NULL DEFAULT 0,
+    detail TEXT
+);
+"""

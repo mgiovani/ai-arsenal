@@ -1,5 +1,4 @@
-"""Claude Desktop: MCP servers configured versus what their own logs show
-was actually called (Desktop keeps no per-session token data)."""
+# Desktop keeps no per-session token data.
 
 from __future__ import annotations
 

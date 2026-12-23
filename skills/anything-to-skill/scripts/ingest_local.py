@@ -2,10 +2,6 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Ingest local markdown/text files and folders (no heavy dependencies).
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

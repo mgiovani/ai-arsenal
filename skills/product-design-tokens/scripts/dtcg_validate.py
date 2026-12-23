@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Validate a token file against the DTCG 2025.10 shape
-(https://www.designtokens.org/tr/2025.10/ — STABLE, never /tr/drafts/):
-
-  1. every token (an object with `$value`) has a `$type` that is resolvable —
-     declared on the token or inherited from an ancestor group;
-  2. every `{group.token.path}` alias resolves to a real token;
-  3. no circular alias chains.
-
-Findings print as `ERROR  path  message`; exits nonzero on any error."""
 
 from __future__ import annotations
 
@@ -17,6 +8,16 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+
+USAGE = """Validate a token file against the DTCG 2025.10 shape
+(https://www.designtokens.org/tr/2025.10/ — STABLE, never /tr/drafts/):
+
+  1. every token (an object with `$value`) has a `$type` that is resolvable —
+     declared on the token or inherited from an ancestor group;
+  2. every `{group.token.path}` alias resolves to a real token;
+  3. no circular alias chains.
+
+Findings print as `ERROR  path  message`; exits nonzero on any error."""
 
 ALIAS_RE = re.compile(r'\{([^}]+)\}')
 PURE_ALIAS_RE = re.compile(r'^\{([^}]+)\}$')
@@ -31,8 +32,7 @@ def collect(
     tokens: dict[str, object],
     types: dict[str, str | None],
 ) -> None:
-    """Walk the tree, recording each token's $value and its own/inherited $type.
-    Alias-derived types are resolved later, in validate's second pass."""
+    # Alias-derived types resolve later, in validate().
     if not isinstance(node, dict):
         return
     if '$value' in node:
@@ -47,7 +47,6 @@ def collect(
 
 
 def _refs(value: object) -> list[str]:
-    """Every {alias} target referenced anywhere inside a token value."""
     if isinstance(value, str):
         return ALIAS_RE.findall(value)
     if isinstance(value, dict):
@@ -64,7 +63,7 @@ def check_aliases(tokens: dict[str, object], errors: list[Error]) -> None:
             if target not in tokens:
                 errors.append((path, f'alias -> {{{target}}} does not resolve'))
 
-    # Cycle detection over pure-alias edges ({a.b} whose whole value is one alias).
+    # Cycles follow pure-alias edges only.
     edges: dict[str, str] = {}
     for path, value in tokens.items():
         m = PURE_ALIAS_RE.match(value) if isinstance(value, str) else None
@@ -86,9 +85,7 @@ def validate(doc: dict) -> list[Error]:
     tokens: dict[str, object] = {}
     types: dict[str, str | None] = {}
     collect(doc, [], None, tokens, types)
-    # Second pass over $type. A pure-alias token is exempt: per DTCG 2025.10 it takes
-    # its effective $type from the alias target, so it's well-typed even inside an
-    # untyped group. check_aliases reports unresolved/cyclic aliases separately.
+    # Pure aliases inherit the target's $type (DTCG).
     for path, value in tokens.items():
         if types.get(path) is not None:
             continue
@@ -112,8 +109,7 @@ def _selftest() -> bool:
             'hover': {'$value': '{color.primary}'},
         },
         'space': {'$type': 'dimension', 'md': {'$value': {'value': 16, 'unit': 'px'}}},
-        # Untyped group whose token is typed SOLELY via an alias to a typed
-        # primitive living in a separate group (a valid semantic-layer pattern).
+        # Typed solely via alias: a valid pattern.
         'brand': {'accent': {'$value': '{color.base.blue}'}},
     }
     bad = {
@@ -125,7 +121,7 @@ def _selftest() -> bool:
             'q': {'$value': '{loop.p}'},
         },
     }
-    # Round-trip through a tempfile to exercise the real file-loading path.
+    # Round-trip exercises the real file-loading path.
     with tempfile.TemporaryDirectory() as tmp:
         gp, bp = Path(tmp) / 'good.json', Path(tmp) / 'bad.json'
         gp.write_text(json.dumps(good))
@@ -142,7 +138,7 @@ def _selftest() -> bool:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=USAGE)
     ap.add_argument('--tokens', help='path to a DTCG tokens JSON file')
     ap.add_argument('--selftest', action='store_true')
     args = ap.parse_args()

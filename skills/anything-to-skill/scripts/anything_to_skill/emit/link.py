@@ -3,7 +3,6 @@ from pathlib import Path
 
 
 def link_skill(target: Path, link: Path) -> Path:
-    """Create a relative symlink link -> target; refuse to clobber an existing path."""
     target = Path(target).resolve()
     link = Path(link)
     link = link.parent.resolve() / link.name

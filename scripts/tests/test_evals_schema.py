@@ -1,5 +1,3 @@
-"""Schema validation for skills/*/evals/*.json across the whole repo."""
-
 import json
 import unittest
 from pathlib import Path
@@ -8,8 +6,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class TestEvalsSchema(unittest.TestCase):
-    """Validate evals.json files: skill + evals[] with id/prompt/assertions[]."""
-
     def test_evals_json_files_are_valid(self) -> None:
         eval_files = sorted(REPO_ROOT.glob('skills/*/evals/evals.json'))
         assert eval_files, 'expected at least one evals.json under skills/*/evals/'
@@ -41,8 +37,6 @@ class TestEvalsSchema(unittest.TestCase):
 
 
 class TestTriggerEvalSchema(unittest.TestCase):
-    """Validate trigger-eval.json files: array of {query, should_trigger}."""
-
     def test_trigger_eval_json_files_are_valid(self) -> None:
         trigger_files = sorted(REPO_ROOT.glob('skills/*/evals/trigger-eval.json'))
         assert trigger_files, 'expected at least one trigger-eval.json under evals/'

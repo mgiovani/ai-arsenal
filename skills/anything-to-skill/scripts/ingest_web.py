@@ -9,10 +9,6 @@
 #   "protego>=0.4",
 # ]
 # ///
-"""Fetch web sources (docs sites, blogs) into the workspace.
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

@@ -48,7 +48,7 @@ def hook_command(scope: str, project: Path) -> str:
             )
         relative = shlex.quote(str(HOOK_SCRIPT.relative_to(project)))
         script = f'"$(git rev-parse --show-toplevel 2>/dev/null)"/{relative}'
-    # python3 exits 2 on a missing script, which agents read as a blocked edit.
+    # Agents read python3's missing-file exit as blocking.
     return (
         f's={script}; command -v stopslop >/dev/null && command -v python3 >/dev/null '
         '&& [ -f "$s" ] || exit 0; python3 "$s"'
@@ -118,7 +118,7 @@ def save(path: Path, config: dict, backup_dir: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f'{target.name}.tmp-{os.getpid()}')
     if target.exists():
-        # Not beside a project's config, where git could pick up its secrets.
+        # git could commit a backup kept in-project.
         backup_dir.mkdir(parents=True, exist_ok=True)
         backup = backup_dir / f'{path.name}.bak-{time.time_ns()}'
         shutil.copy2(target, backup)

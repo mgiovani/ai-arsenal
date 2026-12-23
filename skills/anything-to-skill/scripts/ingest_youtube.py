@@ -7,10 +7,6 @@
 #   "imagehash",
 # ]
 # ///
-"""Fetch YouTube videos, playlists and channels as transcripts.
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

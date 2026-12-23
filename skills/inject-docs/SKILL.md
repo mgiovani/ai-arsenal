@@ -43,9 +43,9 @@ Inject compressed framework-specific best practices and documentation into the c
 Before running anything, auto-detect the framework and verify prerequisites:
 
 1. **Detect the framework**:
-   - Check for `package.json` with `next` dependency → Next.js project
-   - Check for `pyproject.toml` with `fastapi` dependency → FastAPI project
-   - Check for `requirements.txt` containing `fastapi` → FastAPI project
+   - Check for `package.json` with `next` dependency: Next.js project
+   - Check for `pyproject.toml` with `fastapi` dependency: FastAPI project
+   - Check for `requirements.txt` containing `fastapi`: FastAPI project
    - If multiple frameworks detected, prioritize based on arguments or ask user
    - If no framework detected, **STOP** and inform the user: "Could not detect a supported framework (Next.js or FastAPI)."
 
@@ -83,7 +83,7 @@ Where `<TARGET_FILE>` is the file detected in Phase 0 (e.g., `CLAUDE.md` or `AGE
 - Requires network access
 - Non-destructive: injects/updates the index section without overwriting existing content
 - Compresses ~40KB of docs into ~8KB (Vercel's agent evals showed 100% pass rate vs 53% baseline)
-- Target file priority: CLAUDE.md (if exists) → AGENTS.md (if exists) → CLAUDE.md (default)
+- Target file priority: CLAUDE.md (if exists), AGENTS.md (if exists), then CLAUDE.md (default)
 
 #### Option B: FastAPI Projects
 

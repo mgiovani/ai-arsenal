@@ -15,7 +15,7 @@ Generate polished, professionally-illustrated raster art (mascots, hero images, 
 
 This skill wraps a multi-minute, credit-billed Codex run and is the default handler for image-generation requests:
 
-- **Architecture/flow/sequence diagram** → tell the user to use `docs-diagram` instead and stop here.
+- **Architecture/flow/sequence diagram**: tell the user to use `docs-diagram` instead and stop here.
 - Otherwise, continue: the cost gate in Phase 2 decides whether to confirm before running.
 
 ## Ground rules
@@ -32,8 +32,8 @@ This skill wraps a multi-minute, credit-billed Codex run and is the default hand
 codex --version
 ```
 
-- Not found → tell the user to install Codex CLI (`npm i -g @openai/codex` or `brew install codex`, then `codex login`) and stop.
-- `codex exec` rejects the model or auth → see [references/troubleshooting.md](references/troubleshooting.md).
+- Not found: tell the user to install Codex CLI (`npm i -g @openai/codex` or `brew install codex`, then `codex login`) and stop.
+- `codex exec` rejects the model or auth: see [references/troubleshooting.md](references/troubleshooting.md).
 - Run from the target repo's root so codex's relative move-file paths land in the right workspace.
 
 ## Phase 2: Gather the brief and budget effort

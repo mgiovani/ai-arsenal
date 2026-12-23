@@ -19,9 +19,9 @@ def _denied(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         if embedded:
             ip = embedded
         elif ip in _NAT64:
-            # the translator forwards to the embedded IPv4, so judge that address
+            # NAT64 forwards to embedded IPv4; judge that
             ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
-    # not is_global covers private, loopback, link-local, reserved and CGNAT ranges
+    # non-global: private, loopback, link-local, reserved, CGNAT
     return not ip.is_global or ip.is_multicast
 
 
@@ -31,11 +31,7 @@ def check_url(
     allow_private: bool = False,
     resolve: Callable[..., list] = socket.getaddrinfo,
 ) -> str:
-    """Raise SSRFError unless url is http(s) and its host resolves only to public IPs.
-
-    Resolution here and the later connect can differ (DNS rebinding); callers vet
-    every redirect hop with this check before following it.
-    """
+    # callers must check every redirect hop too
     parts = urlsplit(url)
     if parts.scheme not in ('http', 'https'):
         raise SSRFError(f'scheme not allowed: {parts.scheme or "(none)"}')
@@ -44,6 +40,7 @@ def check_url(
         raise SSRFError('missing host')
     if allow_private:
         return url
+    # connect re-resolves: DNS rebinding stays possible
     try:
         infos = resolve(host, parts.port or (443 if parts.scheme == 'https' else 80))
     except OSError as exc:

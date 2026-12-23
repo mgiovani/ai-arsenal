@@ -8,17 +8,11 @@ from anything_to_skill.laya import client
 from anything_to_skill.laya.questions import agree, ask_probs
 from anything_to_skill.sources.web.frontier import Link
 
-# One 100-way "which link?" choice put every option in the uncalibrated `choice:11+`
-# bucket and was min-max normalised, so on the postgres docs sql-create* pages scored 0.94
-# and performance-tips 0.0. Each page instead gets its own two-option question (the
-# calibrated `choice:2` bucket) in both orders, like the videos below. Asking with the
-# page first and the goal last ranked best (AUC 0.74 against 0.69 the other way round).
+# one 100-way choice was uncalibrated; ask pairwise
 PAGE_INSTRUCTIONS = 'Does this page match the goal?'
+# page first, goal last ranked best
 PAGE_MATCH = ['The page matches the goal.', 'The page does not match the goal.']
-# Measured on the recorded 143-video channel listing (scripts/tests/fixtures): asking
-# whether the *video* is about the topic, with the title first, ranks on-goal videos
-# higher than 'does the title match the topic?' (AUC 0.72 vs 0.67 for an AI goal, 0.94
-# vs 0.73 for a TypeScript goal).
+# asking about the video, title first, ranked better
 VIDEO_INSTRUCTIONS = 'Is this video about the topic?'
 VIDEO_ON_TOPIC = ['The video is about the topic.', 'The video is not about the topic.']
 CANDIDATES_PER_SIGNAL = 100
@@ -30,7 +24,6 @@ _EXTENSION = re.compile(r'\.(html?|php|aspx?|md)$', re.I)
 
 
 def _describe(link: Link) -> str:
-    """What is known of a page before fetching it: anchor text, URL path words, heading."""
     path = _PATH_SEPARATORS.sub(' ', _EXTENSION.sub('', urlparse(link.url).path)).strip()
     parts = [
         link.anchor.strip()[:ANCHOR_CHARS],
@@ -43,7 +36,6 @@ def _describe(link: Link) -> str:
 def _match_prob(
     name: str, state: str, instructions: str, options: list[str]
 ) -> tuple[float, bool]:
-    """(mean p(first option) over both option orders, whether the orders agreed)."""
     forward, backward = ask_probs(state, {name: (instructions, options)})[name]
     return (forward[0] + backward[0]) / 2, agree(forward, backward) is not None
 
@@ -54,19 +46,13 @@ def _video_title(entry: dict[str, Any]) -> str:
 
 
 class LayaScorer:
-    """LinkScorer backed by Laya: p(page matches the goal), averaged over both option orders.
-
-    Raises LayaUnavailableError at construction so the caller can fall back to rules; any later
-    failure only yields neutral scores, since a wrong ranking changes fetch order and never
-    content. The raw probability is kept (no collapsing of order disagreement to a constant),
-    so an unsure page still sits between a confident match and a confident miss.
-    """
-
     def __init__(self, goal: str) -> None:
+        # later failures give neutral scores: order only
         self.goal = goal
         client.get_router()
         self._warned = False
 
+    # keep raw probability: unsure ranks between
     def score(
         self,
         goal: str,
@@ -95,23 +81,13 @@ class LayaScorer:
 
 
 class LayaVideoRanker:
-    """Judges channel or playlist entries against the goal one at a time. Unlike LayaScorer,
-    a failure raises: the ranking decides which videos get fetched, so the caller falls
-    back to keyword selection instead of accepting neutral scores.
-
-    A 20-way choice would put every option in the checkpoint's uncalibrated `choice:11+`
-    bucket and, past the shortlist, score the rest 0. Each candidate instead gets its own
-    two-option question (the calibrated `choice:2` bucket) asked in both orders, and the
-    candidates are the union of the best keyword and embedding matches, so an on-topic
-    title is judged even when the embedding misses it.
-    """
-
     def __init__(self, goal: str) -> None:
+        # failures raise: ranking decides what gets fetched
         self.goal = goal
         client.get_router()
 
+    # 20-way choice is uncalibrated; ask pairwise
     def candidates(self, options: list[str], hits: list[int]) -> list[int]:
-        """Indexes worth judging: top keyword matches plus nearest embeddings."""
         if len(options) <= 2 * CANDIDATES_PER_SIGNAL:
             return list(range(len(options)))
         by_keywords = sorted(
@@ -134,12 +110,7 @@ class LayaVideoRanker:
     def score(
         self, entries: list[dict[str, Any]], hits: list[int]
     ) -> tuple[list[float | None], list[bool]]:
-        """(on-topic probability per entry, orders agreed per entry).
-
-        None means the entry was not judged. The score is the raw probability averaged over
-        both option orders: collapsing disagreement to 0.5 put every unsure video above the
-        confidently off-topic ones (mean ~0.33) and tied them, hiding real differences.
-        """
+        # raw mean: 0.5 on disagreement buried real differences
         options = [_video_title(e) for e in entries]
         scores: list[float | None] = [None] * len(entries)
         agreed = [False] * len(entries)
@@ -153,8 +124,7 @@ class LayaVideoRanker:
         return scores, agreed
 
     def judge(self, evidence: list[str]) -> list[float]:
-        """On-topic probability of each evidence text (description, chapters or a transcript
-        excerpt). Same two-option question as `score`, so stage scores are comparable."""
+        # same question as `score`: scores comparable
         return [
             _match_prob(
                 'video', f'{text}\nTopic: {self.goal}', VIDEO_INSTRUCTIONS, VIDEO_ON_TOPIC

@@ -9,8 +9,10 @@ from anything_to_skill.core.models import Unit
 from anything_to_skill.core.store import Store
 from anything_to_skill.core.workspace import Workspace
 from anything_to_skill.plan.index import render_index
-from anything_to_skill.plan.pack import FENCE, real_headings
-from anything_to_skill.plan.tree import USER_DROPS_KEY, render_tree
+from anything_to_skill.plan.markdown import FENCE
+from anything_to_skill.plan.render import render_tree
+from anything_to_skill.plan.summary import real_headings
+from anything_to_skill.plan.tree import USER_DROPS_KEY
 from anything_to_skill.scan import injection
 
 TOTAL_TOKENS = 8000
@@ -21,7 +23,7 @@ MAX_CODE_LINES = 60
 CODE_PREVIEW_LINES = 15
 MAX_DEFERRALS = 20
 HEADINGS_PER_FILE = 6
-# Below this, samples and inventories would be too thin to help the authoring pass.
+# smaller samples would not help authoring
 MIN_FLEX_TOKENS = 1200
 _LANG = re.compile(r'[^\w+#.-]')
 _QUOTE_LEAD = re.compile(r'^ *(?:> ?)+')
@@ -37,7 +39,6 @@ def add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _cut(text: str, budget: int) -> str:
-    """Keep whole lines up to roughly `budget` tokens."""
     out: list[str] = []
     used = 0
     for line in text.splitlines():
@@ -50,17 +51,15 @@ def _cut(text: str, budget: int) -> str:
 
 
 def fenced(label: str, body: str) -> str:
-    """Wrap untrusted text in a fence longer than any backtick run inside it.
-
-    Labels carry only ids and slugs; everything taken from a source goes in the body.
-    """
+    # untrusted text: fence outlasts inner backtick runs
     longest = max((len(m) for m in re.findall(r'`+', body)), default=0)
     fence = '`' * max(3, longest + 1)
+    # labels carry only ids and slugs
     return f'{label} (untrusted source data)\n{fence}text\n{body}\n{fence}'
 
 
 def _code_blocks(text: str) -> list[tuple[str, str]]:
-    """(language, code) per fenced block; a fence inside a blockquote loses its `> ` markers."""
+    # fences inside blockquotes lose `> ` markers
     blocks: list[tuple[str, str]] = []
     cur: tuple[str, str, list[str], bool] | None = None
     for line in text.splitlines():
@@ -105,7 +104,7 @@ def _samples(
 
 
 def _inventory(sections: list[dict[str, Any]], texts: dict[int, str], budget: int) -> str:
-    """Headings per file, read from the file's own slices so each part of a split page lists its own."""
+    # read each file's slices: split pages differ
     lines: list[str] = []
     for s in sections:
         for f in s['files']:
@@ -152,8 +151,8 @@ def _deferrals(ws: Workspace, units: dict[int, Unit], dropped: set[int]) -> str:
     judge = json.loads(ws.judge_path.read_text('utf-8'))
     lines = [
         f'agreement: {judge.get("agreement")}, annotate_only: {judge.get("annotate_only")}'
-    ]  # numbers from our own judge; the per-unit notes below can quote a source
-    # a judge.json older than a `drop` still defers the dropped page
+    ]  # our numbers; notes below quote sources
+    # older judge.json still defers dropped pages
     for d in [d for d in judge.get('deferred', []) if d['id'] not in dropped][
         :MAX_DEFERRALS
     ]:
@@ -176,7 +175,6 @@ def _warnings(text: str) -> str:
 def build_brief(
     ws: Workspace, plan: dict[str, Any], store: Store, budget: int = TOTAL_TOKENS
 ) -> str:
-    """~6-8k tokens of plan, judge notes and page samples for the LLM authoring pass."""
     sections = plan['sections']
     ids = [i for s in sections for f in s['files'] for i in f['units']]
     units = {i: store.get(i) for i in dict.fromkeys(ids)}
@@ -216,7 +214,6 @@ def build_brief(
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py brief`: write ws.review_path (~6-8k tokens) from plan.json, judge.json and the store."""
     if not ws.plan_path.exists():
         print('brief: no plan.json; run `a2s.py plan` first', file=sys.stderr)
         return 2

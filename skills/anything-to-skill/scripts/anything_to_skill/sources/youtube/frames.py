@@ -26,7 +26,7 @@ def frame_timestamps(
     cues: list[tuple[float, str]],
     cap: int = MAX_FRAMES,
 ) -> list[float]:
-    """Chapter starts first (they mark topic changes), then cue phrases, spaced apart."""
+    # chapter starts first: they mark topic changes
     wanted = [c['start_time'] + 1 for c in chapters]
     wanted += [at + 1 for at, line in cues if _CUE_PHRASE.search(line)]
     picked: list[float] = []
@@ -37,7 +37,7 @@ def frame_timestamps(
 
 
 def seconds_of(path: Path) -> int:
-    """Frames are named <prefix>-<seconds>.png; this reads the timestamp back."""
+    # frames are named <prefix>-<seconds>.png
     return int(_STEM.search(path.stem).group(1))  # type: ignore[union-attr]
 
 
@@ -50,7 +50,6 @@ def _phash(path: Path) -> Any:
 
 
 def dedupe(paths: list[Path], hash_fn: Callable[[Path], Any] = _phash) -> list[Path]:
-    """Drop stills whose perceptual hash is within PHASH_DISTANCE of one already kept."""
     kept: list[tuple[Path, object]] = []
     for path in paths:
         digest = hash_fn(path)
@@ -64,7 +63,6 @@ def dedupe(paths: list[Path], hash_fn: Callable[[Path], Any] = _phash) -> list[P
 def extract_frames(
     url: str, timestamps: list[float], out_dir: Path, prefix: str = 'frame'
 ) -> list[Path]:
-    """Low-res download plus ffmpeg stills at timestamps, near-duplicates removed by pHash."""
     if not shutil.which('ffmpeg'):
         raise YtDlpError('ffmpeg is required for --frames but was not found on PATH')
     if not (importlib.util.find_spec('imagehash') and importlib.util.find_spec('PIL')):

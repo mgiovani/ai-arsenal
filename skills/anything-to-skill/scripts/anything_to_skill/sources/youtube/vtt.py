@@ -12,12 +12,7 @@ def _seconds(h: str | None, m: str, s: str, ms: str) -> float:
 
 
 def parse_vtt(text: str) -> list[tuple[float, str]]:
-    """(start_seconds, text) cues with rolling-caption duplicates removed.
-
-    Auto-generated captions repeat the previous cue's last line as the first line of
-    the next one (and add near-zero-length cues that only carry the repeat), so a line
-    is kept only when the cue before it did not already show it.
-    """
+    # auto captions repeat previous line: drop repeats
     cues: list[tuple[float, str]] = []
     previous: set[str] = set()
     for block in re.split(r'\n\n+', text.replace('\r\n', '\n')):
@@ -46,7 +41,7 @@ def _mmss(seconds: float) -> str:
 def _paragraphs(
     cues: list[tuple[float, str]], boundaries: list[float]
 ) -> Iterator[tuple[float, str]]:
-    """Group cues into (start, text) paragraphs that never straddle a chapter start."""
+    # paragraphs never straddle a chapter start
     para: list[str] = []
     start = 0.0
     bounds = iter(sorted(boundaries))
@@ -71,10 +66,6 @@ def to_markdown(
     title: str,
     frames: dict[float, str] | None = None,
 ) -> str:
-    """Chapters become ## sections; every paragraph opens with a [mm:ss] anchor.
-
-    frames maps a timestamp to an image path; each lands after the paragraph it falls in.
-    """
     chapters = sorted(chapters, key=lambda c: c['start_time'])
     paragraphs = list(_paragraphs(cues, [c['start_time'] for c in chapters]))
     pending = sorted((frames or {}).items())

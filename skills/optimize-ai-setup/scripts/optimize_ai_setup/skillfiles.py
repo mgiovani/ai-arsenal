@@ -1,5 +1,3 @@
-"""Reading SKILL.md files: shared by the Claude Code and Codex skill checks."""
-
 from __future__ import annotations
 
 import re

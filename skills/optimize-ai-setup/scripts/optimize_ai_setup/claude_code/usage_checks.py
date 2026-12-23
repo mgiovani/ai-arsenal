@@ -1,10 +1,5 @@
-"""CC-STARTUP/CACHE/REBUILD/LONGCTX/MODEL-MIX/SUBAGENT-MODEL/EFFORT/HOOK-INJECT:
-every check derived straight from a session's parsed request stream."""
-
 from __future__ import annotations
 
-import itertools
-import os
 from collections import Counter
 from typing import TYPE_CHECKING
 
@@ -12,17 +7,11 @@ from optimize_ai_setup.io import chars_to_tokens, fmt_num, median, percentile
 from optimize_ai_setup.model import Finding, make_finding
 
 if TYPE_CHECKING:
-    from optimize_ai_setup.claude_code.transcript import SessionData, SessionRequest
+    from optimize_ai_setup.claude_code.transcript import SessionData
 
 STARTUP_MED_TOKENS = 30_000
 STARTUP_HIGH_TOKENS = 50_000
 LONGCTX_P90_TOKENS = 400_000
-REBUILD_MIN_PROMPT_TOKENS = 20_000
-TTL_1H_SECONDS = 3600
-TTL_5M_SECONDS = 300
-REBUILD_HIGH_IDLE_COUNT = 20
-REBUILD_WRITE_SHARE = 0.5
-REBUILD_READ_SHARE = 0.5
 EFFORT_HIGH_SHARE_PCT = 70
 MODEL_MAJORITY_SHARE = 0.5
 MODEL_SHARE_DISPLAY_MIN_PCT = 0.5
@@ -62,7 +51,7 @@ def check_startup(sessions: list[SessionData]) -> tuple[list[Finding], dict[str,
         if s.startup_hook_chars:
             hook_total += s.startup_hook_chars
             n_hook += 1
-    # ponytail: per-session average attribution, not a sum across every session
+    # ponytail: per-session average, not a sum
     deferred_tok = chars_to_tokens(sum(deferred.values()) // max(n_deferred, 1))
     mcp_instr_tok = chars_to_tokens(sum(mcp_instr.values()) // max(n_mcp_instr, 1))
     hook_tok = chars_to_tokens(hook_total // max(n_hook, 1))
@@ -100,105 +89,6 @@ def check_startup(sessions: list[SessionData]) -> tuple[list[Finding], dict[str,
         'mcp_instructions_tok': mcp_instr_tok,
         'hooks_tok': hook_tok,
     }
-    return findings, metrics
-
-
-def check_cache(sessions: list[SessionData]) -> tuple[list[Finding], dict[str, object]]:
-    reqs = [r for s in sessions for r in s.requests]
-    if not reqs:
-        return [], {}
-    prompt_total = sum(r.prompt_tok for r in reqs) or 1
-    write_1h = sum(r.write_1h for r in reqs)
-    write_5m = sum(r.write_5m for r in reqs)
-    reads = sum(r.read_tok for r in reqs)
-    uncached = sum(r.input_tok for r in reqs)
-
-    hit_pct = 100 * reads / prompt_total
-    write_pct = 100 * (write_1h + write_5m) / prompt_total
-
-    cost = write_1h * 2.0 + write_5m * 1.25 + reads * 0.1 + uncached * 1.0
-    write_cost = write_1h * 2.0 + write_5m * 1.25
-    write_cost_share = 100 * write_cost / cost if cost else 0.0
-
-    findings = []
-    if write_1h and 'DISABLE_PROMPT_CACHING' in os.environ:
-        findings.append(
-            make_finding(
-                'CC-CACHE',
-                'high',
-                'DISABLE_PROMPT_CACHING is set while cache writes are still happening',
-                'unset DISABLE_PROMPT_CACHING*',
-                write_cost,
-            )
-        )
-    metrics = {
-        'hit_pct': round(hit_pct, 1),
-        'write_pct': round(write_pct, 1),
-        'write_cost_share_pct': round(write_cost_share, 1),
-    }
-    return findings, metrics
-
-
-def _rebuild_ttl(prev: SessionRequest) -> int:
-    return TTL_1H_SECONDS if prev.write_1h > 0 else TTL_5M_SECONDS
-
-
-def _rebuild_cause(prev: SessionRequest, cur: SessionRequest) -> str:
-    if prev.model != cur.model:
-        return 'model'
-    if prev.effort != cur.effort:
-        return 'effort'
-    if prev.version != cur.version:
-        return 'upgrade'
-    if prev.prompt_tok and cur.prompt_tok < 0.6 * prev.prompt_tok:
-        return 'compaction'
-    if cur.ts - prev.ts > _rebuild_ttl(prev):
-        return 'idle>ttl'
-    return 'unknown'
-
-
-def check_rebuilds(
-    sessions: list[SessionData],
-) -> tuple[list[Finding], dict[str, object]]:
-    causes: Counter = Counter()
-    total_waste = 0
-    count = 0
-    for session in sessions:
-        main = [r for r in session.requests if not r.is_sidechain]
-        for prev, cur in itertools.pairwise(main):
-            if cur.prompt_tok <= REBUILD_MIN_PROMPT_TOKENS:
-                continue
-            if cur.write_tok <= REBUILD_WRITE_SHARE * cur.prompt_tok:
-                continue
-            if cur.read_tok >= REBUILD_READ_SHARE * prev.prompt_tok:
-                continue
-            count += 1
-            total_waste += cur.write_tok
-            causes[_rebuild_cause(prev, cur)] += 1
-
-    if count == 0:
-        return [], {}
-
-    idle_count = causes.get('idle>ttl', 0)
-    findings = []
-    severity = (
-        'high'
-        if idle_count >= REBUILD_HIGH_IDLE_COUNT
-        else 'med'
-        if idle_count
-        else 'low'
-    )
-    causes_str = ' · '.join(f'{k} {v}' for k, v in causes.most_common())
-    findings.append(
-        make_finding(
-            'CC-REBUILD',
-            severity,
-            f'{count} rebuilds, {fmt_num(total_waste)} tok rewritten ({causes_str})',
-            '/compact before breaks; pin model+effort at session start',
-            total_waste,
-        )
-    )
-    metrics = {'rebuilds': count, 'rewritten_tok': total_waste, 'causes': dict(causes)}
     return findings, metrics
 
 
@@ -241,8 +131,7 @@ def check_longctx(sessions: list[SessionData]) -> tuple[list[Finding], dict[str,
 
 
 def _display_share(counter: Counter, total: int) -> dict[str, float]:
-    # <synthetic> is an internal placeholder, not a real model; below-0.5%
-    # entries are noise that just clutters the report.
+    # <synthetic> is no model; tiny shares: noise.
     return {
         m: pct
         for m, t in counter.most_common()
@@ -308,8 +197,7 @@ def check_effort(sessions: list[SessionData]) -> tuple[list[Finding], dict[str, 
     total = sum(efforts.values())
     share = {e: round(100 * c / total, 1) for e, c in efforts.most_common()}
     findings = []
-    # "high" is the default effort on most models (Opus 5.5 defaults to medium),
-    # so only xhigh/max represent a deliberate, costly elevation worth flagging.
+    # High is a default; flag only xhigh/max.
     elevated_pct = share.get('xhigh', 0) + share.get('max', 0)
     if elevated_pct > EFFORT_HIGH_SHARE_PCT:
         findings.append(
@@ -325,8 +213,7 @@ def check_effort(sessions: list[SessionData]) -> tuple[list[Finding], dict[str, 
 
 
 def check_hooks(sessions: list[SessionData]) -> tuple[list[Finding], dict[str, object]]:
-    # SessionStart is charged per session (sum of that session's invocations);
-    # UserPromptSubmit is charged per prompt (every invocation is one prompt).
+    # SessionStart costs per session; prompts per prompt.
     session_start_sums: list[int] = []
     user_prompt_chars: list[int] = []
     for session in sessions:

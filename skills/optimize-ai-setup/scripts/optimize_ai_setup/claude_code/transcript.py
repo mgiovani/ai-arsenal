@@ -1,6 +1,3 @@
-"""Claude Code transcript parsing: turns raw session .jsonl lines into the
-per-session usage/attachment/tool-use data every claude-code check reads."""
-
 from __future__ import annotations
 
 import json
@@ -43,8 +40,7 @@ def _mcp_server_of(tool_name: str) -> str | None:
 
 
 def _attachment_chars(value: object) -> int:
-    # A hook_additional_context attachment's `content` is a list of persisted-
-    # output strings; hook_success/hook_non_blocking_error's is a plain string.
+    # hook_additional_context content is a list; others str.
     if isinstance(value, list):
         return sum(len(str(v)) for v in value)
     return len(value) if isinstance(value, str) else 0
@@ -114,25 +110,18 @@ def _record_usage(session: SessionData, seen: set[str], obj: dict) -> None:
 def _record_attachment(
     session: SessionData, obj: dict, *, count_for_startup: bool
 ) -> None:
-    # Only attachments seen before a session's first main-thread usage line are
-    # genuine startup-context bloat; later deltas/listings must not inflate the
-    # startup breakdown (see check_startup). Skill names are still unioned
-    # regardless, since CC-SKILL-DUP/UNUSED need every listing, not just the first.
+    # Later deltas must not inflate startup.
     attachment = get_dict(obj, 'attachment')
     kind = attachment.get('type')
     if kind == 'skill_listing':
         content = attachment.get('content') or ''
-        # The listing text wraps descriptions over several lines; `names` is the
-        # authoritative list (plugin skills arrive qualified, e.g. `plugin:skill`).
+        # `names` is authoritative; listing text wraps lines.
         names = [n for n in attachment.get('names') or [] if isinstance(n, str)]
         if count_for_startup:
             session.startup_skill_names = names
             session.skill_listing_chars = len(content)
     elif kind == 'deferred_tools_delta':
-        # Server names are unioned from every delta, startup or not: a
-        # connector (claude.ai Vercel, a plugin MCP stub) can surface tools
-        # mid-session, and CC-MCP-UNUSED needs it counted as configured either
-        # way. Only the startup char accounting stays gated (see check_startup).
+        # Mid-session connectors still count as configured.
         names = attachment.get('addedNames') or []
         for name in names:
             server = _mcp_server_of(str(name))
@@ -153,10 +142,7 @@ def _record_attachment(
             session.mcp_instr_chars_by_server[str(name)] += len(str(block))
     elif kind in ('hook_success', 'hook_non_blocking_error', 'hook_additional_context'):
         hook_name = attachment.get('hookName') or 'unknown'
-        # `stdout` is the hook's raw, un-truncated process output, not what
-        # enters context: an oversized additionalContext gets diverted to a
-        # separate hook_additional_context attachment instead, leaving
-        # `content` empty here. Falling back to stdout massively overcounts.
+        # Not stdout: raw output, not injected context.
         chars = _attachment_chars(attachment.get('content'))
         session.hook_chars.setdefault(hook_name, []).append(chars)
         if count_for_startup:
@@ -184,8 +170,7 @@ def _record_tool_use(session: SessionData, obj: dict) -> None:
 def parse_transcript(path: Path, *, is_sidechain_file: bool = False) -> SessionData:
     session = SessionData()
     seen: set[str] = set()
-    # Subagent (sidechain) files never precede the parent session's first
-    # main-thread request in real time, so nothing in them is "startup".
+    # Sidechain files are never startup context.
     startup_ended = is_sidechain_file
     for line in iter_filtered_lines(path, TRANSCRIPT_NEEDLES):
         for command in SLASH_RE.findall(line):

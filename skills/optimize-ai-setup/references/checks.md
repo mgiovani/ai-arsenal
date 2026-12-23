@@ -105,7 +105,7 @@ Fix: Trim hook output to what's actionable; put static context in CLAUDE.md/skil
 Source: https://code.claude.com/docs/en/hooks
 
 ## CC-MODEL-MIX
-Why: Token share skewed to the top tier compounds cost; Fable 5.1 input runs 2.5x Opus 5.5 ($10/$50 vs $4/$20 per MTok), so small Fable volume can still dominate spend.
+Why: Token share skewed to the top tier compounds cost; Fable 5.1 input runs 2.5x Opus 5.6 ($10/$50 vs $4/$20 per MTok), so small Fable volume can still dominate spend.
 Fix: Match model to task (a stronger model at lower effort usually beats a weaker model at high effort); reserve Fable 5.1 for work where the result matters more than price; watch `opusplan` toggles, each flips the model and busts cache.
 Source: https://claude.com/blog/what-a-task-costs-on-opus-5-5
 
@@ -115,7 +115,7 @@ Fix: Set `model:` in the agent definition, or on the `Agent` call, for cheap/res
 Source: https://code.claude.com/docs/en/sub-agents
 
 ## CC-EFFORT
-Why: Effort defaults to high (medium on Opus 5.5); pinning routine work to xhigh/max pays for reasoning it doesn't need, and effort changes mid-session bust the cache except on Opus 5.5/Fable 5.1 first-party.
+Why: Effort defaults to high (medium on Opus 5.5/5.6 and Sonnet 5.6); pinning routine work to xhigh/max pays for reasoning it doesn't need, and effort changes mid-session bust the cache except on Opus 5.5/5.6, Sonnet 5.6 and Fable 5.1 first-party.
 Fix: Pick effort at session start: medium for daily work, low for mechanical edits, high only when medium stalls; use `/effort`, not `MAX_THINKING_TOKENS` (ignored on adaptive models).
 Tradeoff: Lower effort can miss on genuinely hard problems; raise it for those turns rather than keeping xhigh/max as the default.
 Source: https://claude.com/blog/claude-model-and-effort-level-in-claude-code

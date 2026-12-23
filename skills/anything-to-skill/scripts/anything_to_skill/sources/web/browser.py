@@ -18,11 +18,11 @@ FALLBACK_CHROME_MAJOR = '150'
 
 
 class BrowserBlockedError(Exception):
-    """The rendered page is a challenge/denial page, not content."""
+    pass
 
 
 def chrome_major() -> str:
-    """Chrome major that curl_cffi impersonates, so the browser and the fetcher present one identity."""
+    # match curl_cffi's Chrome: one identity
     m = re.search(r'\d+', str(DEFAULT_CHROME))
     return m.group() if m else FALLBACK_CHROME_MAJOR
 
@@ -49,7 +49,6 @@ def _run(args: list[str]) -> str | None:
 
 
 def _usable(text: str | None) -> str | None:
-    """Text worth keeping; raises BrowserBlockedError on a challenge page."""
     if not text:
         return None
     if is_blocked(text):
@@ -63,7 +62,7 @@ def _same_host(final: str, host: str) -> bool:
 
 
 def _quick(url: str, host: str, pin: str) -> tuple[str, str] | None:
-    """`agent-browser read <url>`: no browser launched; enough for many JS-heavy pages."""
+    # cheap first try: launches no browser
     out = _run(['--allowed-domains', pin, 'read', url, '--json'])
     try:
         data = json.loads(out or '')['data']
@@ -96,7 +95,7 @@ def _browse(url: str, host: str, pin: str, *, headed: bool) -> tuple[str, str] |
         _run([*session, 'set', 'viewport', *VIEWPORT])
         _run([*session, 'wait', '--load', 'networkidle'])
         final = (_run([*session, 'get', 'url']) or '').strip()
-        # a client-side redirect off the fetched host is never trusted, whatever it rendered
+        # never trust an off-host client-side redirect
         if not _same_host(final, host):
             return None
         text = _usable(_run([*session, 'read']))
@@ -106,26 +105,19 @@ def _browse(url: str, host: str, pin: str, *, headed: bool) -> tuple[str, str] |
 
 
 def render(url: str) -> tuple[str, str] | None:
-    """(text, final URL) of a JavaScript-rendered page via agent-browser, else None.
-
-    Tries a quick `read <url>`, then a headless browser, then (only if that was blocked) a
-    headed retry. Every step is pinned to the page's own host with --allowed-domains, so
-    redirects and subresources elsewhere are refused. Raises BrowserBlockedError when the
-    page is still a bot challenge after the retry; a challenge is never solved.
-
-    --profile is deliberately absent: agent-browser refuses --allowed-domains together
-    with --profile (and with --user-data-dir), and the host pin is not negotiable.
-    """
     host = urlsplit(url).hostname
     if not host or not shutil.which(BIN):
         return None
+    # pin refuses off-host redirects and subresources
     pin = f'{host},*.{host}'
+    # no --profile: conflicts with --allowed-domains
     if found := _quick(url, host, pin):
         return found
     try:
         return _browse(url, host, pin, headed=False)
     except BrowserBlockedError:
         found = _browse(url, host, pin, headed=True)
+        # still challenged: raise, never solve it
         if found is None:
             raise
         return found

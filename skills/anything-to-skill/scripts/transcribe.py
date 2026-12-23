@@ -9,10 +9,6 @@
 #   "faster-whisper; sys_platform != 'darwin' or platform_machine != 'arm64'",
 # ]
 # ///
-"""Transcribe YouTube videos that have no captions.
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

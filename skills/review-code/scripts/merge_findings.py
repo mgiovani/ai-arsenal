@@ -3,7 +3,18 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Merge per-lane review findings and build a GitHub review payload.
+
+# ruff: noqa: S101, T201, PLR2004, PT018, E501
+
+# --self-test relies on these asserts and prints.
+import argparse
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+USAGE = """Merge per-lane review findings and build a GitHub review payload.
 
 Usage: merge_findings.py --findings DIR --diff FILE --out DIR
        merge_findings.py --self-test
@@ -15,22 +26,13 @@ within LINE_WINDOW of each other, and they share a dimension or a normalized
 title. The highest severity wins as primary; the rest go in its duplicates[].
 """
 
-# ruff: noqa: S101, T201, PLR2004, PT018, E501
-# Asserts and prints are the --self-test contract; this file cannot edit pyproject ignores.
-import argparse
-import json
-import re
-import sys
-import tempfile
-from pathlib import Path
-
 SEVERITIES = ['Critical', 'Major', 'Minor', 'Nit']
 LINE_WINDOW = 2
 HUNK = re.compile(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
 
 
 def right_lines(diff: str) -> dict[str, set[int]]:
-    """Map each path to the new-file lines a RIGHT-side comment may anchor to."""
+    # New-file lines a RIGHT comment can anchor.
     valid: dict[str, set[int]] = {}
     path, ln, left = None, 0, 0
     for row in diff.splitlines():
@@ -244,7 +246,7 @@ def self_test() -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=USAGE.splitlines()[0])
     ap.add_argument('--findings', type=Path)
     ap.add_argument('--diff', type=Path)
     ap.add_argument('--out', type=Path)

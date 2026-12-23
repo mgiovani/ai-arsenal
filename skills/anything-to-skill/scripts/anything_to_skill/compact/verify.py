@@ -2,12 +2,13 @@ import argparse
 import json
 import re
 import sys
-from collections.abc import Iterator
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from anything_to_skill.compact import freeze, layout
+from anything_to_skill.compact.content import MAX_AUTHORED_BLOCKS, _file, corpus_lines
+from anything_to_skill.compact.evals_check import _evals
 from anything_to_skill.core.models import Finding
 from anything_to_skill.core.store import Store
 from anything_to_skill.core.workspace import Workspace
@@ -15,24 +16,11 @@ from anything_to_skill.emit.verify import (
     ALLOWED_KEYS,
     MAX_SKILL_LINES,
     _frontmatter_keys,
-    _images,
     _quick_validate,
-    _routing,
     _skill_dir,
-    process_assertions,
 )
 from anything_to_skill.emit.write import skill_name
-from anything_to_skill.scan import credentials, injection, quotes, unicode
-
-AUTHORED_MARK = 'authored'
-MAX_AUTHORED_BLOCKS = 5
-_FENCE_OPEN = re.compile(r'^[\s>]*(`{3,}|~{3,})(.*)$')
-_LINK = re.compile(r'\[[^\]]*\]\(([^)\s]+)[^)]*\)')
-_SRC_MARKER = re.compile(r'\(src:')
-_SRC_LINK = re.compile(r'\[source\]\(')
-_MIRROR_NAME = re.compile(r'\b(?:SOURCES|INDEX)\.md\b')
-_COMMENT = re.compile(r'^(?:#|//|--|;|%|/\*|\*|<!--)(?:\s|$)')
-_REF_PATH = re.compile(r'references/[\w\-./]*[\w/]')
+from anything_to_skill.scan import quotes
 
 
 def add_args(parser: argparse.ArgumentParser) -> None:
@@ -42,147 +30,6 @@ def add_args(parser: argparse.ArgumentParser) -> None:
         action='store_true',
         help='also flag prose sentences the corpus does not back (advisory)',
     )
-
-
-def code_blocks(text: str) -> Iterator[tuple[int, str, str]]:
-    """(line, info string, body) per fenced block."""
-    fence = ''
-    start, info, body = 0, '', []
-    for n, line in enumerate(text.split('\n'), 1):
-        m = _FENCE_OPEN.match(line)
-        if not fence:
-            if m:
-                fence, start, info, body = m.group(1), n, m.group(2).strip(), []
-        elif (
-            m
-            and m.group(1)[0] == fence[0]
-            and len(m.group(1)) >= len(fence)
-            and not m.group(2).strip()
-        ):
-            yield start, info, '\n'.join(body)
-            fence = ''
-        else:
-            body.append(line)
-    if fence:
-        yield start, info, '\n'.join(body)
-
-
-def corpus_lines(store: Store) -> set[str]:
-    """Every whitespace-collapsed line of every finished unit."""
-    lines: set[str] = set()
-    for unit in store.units(status='done'):
-        if unit.kind != 'seed' and unit.md_path:
-            lines.update(
-                ' '.join(ln.split()) for ln in store.read_markdown(unit.id).split('\n')
-            )
-    return lines
-
-
-def _lines_verbatim(body: str, lines: set[str]) -> bool:
-    """A block trimmed or spliced from source code: every code line exists in the corpus.
-
-    Comment-only and punctuation-only lines are exempt, but at least one real code line must match.
-    """
-    matched = False
-    for raw in body.split('\n'):
-        line = ' '.join(raw.split())
-        if not line or not re.search(r'\w', line) or _COMMENT.match(line):
-            continue
-        if line not in lines:
-            return False
-        matched = True
-    return matched
-
-
-def _code(
-    text: str, corpus: dict[int, str], lines: set[str]
-) -> tuple[list[Finding], list[int]]:
-    findings: list[Finding] = []
-    authored: list[int] = []
-    for line, info, body in code_blocks(text):
-        needle = quotes.normalize(body)
-        if not needle:
-            continue
-        if AUTHORED_MARK in info.split():
-            authored.append(line)
-        elif not any(needle in hay for hay in corpus.values()) and not _lines_verbatim(
-            body, lines
-        ):
-            findings.append(
-                Finding(
-                    'code-not-verbatim',
-                    'code block is not in the corpus, even line by line; copy it from a source '
-                    f'or mark the fence `{AUTHORED_MARK}` (max {MAX_AUTHORED_BLOCKS} in the skill)',
-                    line,
-                    'hard',
-                )
-            )
-    return findings, authored
-
-
-def _links(rel: str, text: str, root: Path) -> list[Finding]:
-    prose, _ = quotes._split_fences(text)  # noqa: SLF001
-    out = []
-    for m in _LINK.finditer(prose):
-        target = m.group(1).split('#')[0]
-        if not target or '://' in target or target.startswith('mailto:'):
-            continue
-        if not (root / rel).parent.joinpath(target).resolve().exists():
-            line = prose.count('\n', 0, m.start()) + 1
-            out.append(Finding('link-missing', f'{target} does not exist', line, 'hard'))
-    return out
-
-
-def _attribution(text: str, uris: list[str]) -> list[Finding]:
-    out = []
-    if _SRC_MARKER.search(text) or _SRC_LINK.search(text):
-        out.append(
-            Finding(
-                'source-marker',
-                'src marker or [source] link left in the skill',
-                None,
-                'hard',
-            )
-        )
-    if _MIRROR_NAME.search(text):
-        out.append(
-            Finding(
-                'source-mention',
-                'mentions SOURCES.md or INDEX.md, which a compact skill drops',
-                None,
-                'hard',
-            )
-        )
-    out += [
-        Finding('source-url', f'mentions a source URL: {uri[:80]}', None, 'warn')
-        for uri in uris
-        if uri in text
-    ]
-    return out
-
-
-def _file(
-    rel: str,
-    text: str,
-    root: Path,
-    ctx: tuple[dict[int, str], set[str], list[str]],
-) -> tuple[list[Finding], list[int]]:
-    corpus, lines, uris = ctx
-    hard = rel == 'SKILL.md'
-    findings = unicode.scan(text) + injection.scan(text)
-    if not hard:
-        findings = [replace(f, severity='warn') for f in findings]
-    findings += credentials.scan(text)
-    findings += (
-        _attribution(text, uris)
-        + _links(rel, text, root)
-        + _images(rel, text, root, 'hard')
-    )
-    code, authored = _code(text, corpus, lines)
-    findings += code
-    if hard:
-        findings += _routing(rel, text, root, 'hard')
-    return findings, authored
 
 
 def _hub(text: str, expected: str) -> list[Finding]:
@@ -224,89 +71,18 @@ def _hub(text: str, expected: str) -> list[Finding]:
     return out
 
 
-def _evals(tree: dict[str, str], frozen: str | None) -> list[Finding]:
-    """The compact skill carries exactly the frozen evals, and none of them grades file reads."""
-    raw = tree.get('evals/evals.json')
-    if raw is None:
-        return [Finding('evals-missing', 'evals/evals.json is missing', None, 'hard')]
-    try:
-        cases = freeze.cases(raw)
-        want = freeze.cases(frozen) if frozen else []
-    except ValueError as exc:
-        return [Finding('evals-invalid', f'evals/evals.json: {exc}', None, 'hard')]
-    out = process_assertions(raw, 'hard')
-    have = {c.get('id'): c for c in cases}
-    if len(have) != len(cases):
-        out.append(
-            Finding('eval-changed', 'evals/evals.json repeats an eval id', None, 'hard')
-        )
-    for case in want:
-        got = have.pop(case.get('id'), None)
-        if got is None:
-            out.append(
-                Finding(
-                    'eval-dropped',
-                    f'frozen eval {case.get("id")!r} is missing; evals are never edited during compaction',
-                    None,
-                    'hard',
-                )
-            )
-        elif (got.get('prompt'), got.get('assertions')) != (
-            case.get('prompt'),
-            case.get('assertions'),
-        ):
-            out.append(
-                Finding(
-                    'eval-changed',
-                    f'eval {case.get("id")!r} differs from the frozen set (prompt or assertions); '
-                    'restore compact/evals/evals.json with `compact-brief` or `evals-freeze`',
-                    None,
-                    'hard',
-                )
-            )
-    out += [
-        Finding(
-            'eval-added',
-            f'eval {i!r} is not in the frozen set; evals are never edited during compaction',
-            None,
-            'hard',
-        )
-        for i in have
-    ]
-    stale = set(_REF_PATH.findall(tree.get('evals/trigger-eval.json', '')))
-    out += [
-        Finding(
-            'eval-stale-ref',
-            f'trigger-eval mentions {path}, which is not in the compact skill',
-            None,
-            'hard',
-        )
-        for path in sorted(stale)
-        if path not in tree
-        and not any(rel.startswith(path.rstrip('/') + '/') for rel in tree)
-    ]
-    if 'evals/trigger-eval.json' not in tree:
-        out.append(
-            Finding(
-                'trigger-eval-missing', 'evals/trigger-eval.json is missing', None, 'warn'
-            )
-        )
-    return out
-
-
 def _laya(root: Path, store: Store) -> list[Finding]:
-    from anything_to_skill.laya import client, factcheck  # noqa: PLC0415
+    from anything_to_skill.laya import client, factcheck, questions  # noqa: PLC0415
 
     client.get_router()
     findings: list[Finding] = []
     check_attribution = factcheck._check_attribution  # noqa: SLF001
-    tally = factcheck._Tally()  # noqa: SLF001
+    tally = questions._Tally()  # noqa: SLF001
     check_attribution(sorted(root.rglob('*.md')), store, tally, findings)
     return [f for f in findings if f.rule == 'laya-unsupported']
 
 
 def check(ws: Workspace, root: Path, *, laya: bool = False) -> dict[str, Any]:
-    """Findings, token sizes and a hard/warn count for a staged compact skill."""
     rows: list[dict[str, Any]] = []
 
     def add(rel: str, findings: list[Finding]) -> None:
@@ -436,7 +212,6 @@ def _report(
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py compact-verify`: gate the staged compact skill; non-zero on hard fails."""
     root = Path(args.dir).expanduser().resolve() if args.dir else ws.compact_dir
     if not root.is_dir():
         print(

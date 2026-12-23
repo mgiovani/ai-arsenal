@@ -1,16 +1,3 @@
-"""Bump every version field declared in .version-bump.json to a new value.
-
-Note: a single global regex per file, not JSON-path-aware traversal —
-the repo's declared targets are 1:1 with every "version" key that exists in
-each file (metadata.version + all plugins[].version fully covers
-marketplace.json; plugin.json has exactly one "version" key), so replacing
-every match preserves formatting exactly and needs no JSON round-trip.
-If a file ever needs a "version" key left untouched, switch to path-aware
-parsing instead of widening this regex.
-
-Usage: python -m scripts.bump_version 4.1.0
-"""
-
 import argparse
 import json
 import re
@@ -51,6 +38,7 @@ def main() -> None:
         if not path.exists():
             raise SystemExit(f'error: target file not found: {rel_path}')
         text = path.read_text()
+        # shortcut: replaces every "version"; else parse JSON.
         new_text, count = VERSION_RE.subn(f'"version": "{args.version}"', text)
         if count == 0:
             raise SystemExit(

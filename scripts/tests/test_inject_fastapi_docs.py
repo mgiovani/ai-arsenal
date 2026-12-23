@@ -1,8 +1,4 @@
-"""Unit tests for the FastAPI docs injector.
-
-The script lives in ``skills/inject-docs/scripts/`` — a hyphenated package dir
-that can't be imported normally — so it is loaded by path via importlib.
-"""
+# Hyphenated skill dir: loaded by path.
 
 import importlib.util
 import re

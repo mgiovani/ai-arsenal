@@ -60,7 +60,7 @@ A marker is for a shortcut chosen on purpose: never a license to skip the never-
 
 Before marking an implementation complete, run the project's real commands (discovered in Phase 0) and require all of them to pass: the test suite (e.g. `make test`, `npm test`, `pytest`), lint (e.g. `make lint`, `npm run lint`, `ruff check`), and type check / build if the project has one.
 
-Any check fails → keep working, do not mark complete. Command not found → go back to Phase 0 discovery, don't guess one.
+If any check fails, keep working and do not mark complete. If a command is not found, go back to Phase 0 discovery, don't guess one.
 
 ## Task tracking: opt-in, not default
 
@@ -82,7 +82,7 @@ each phase.
 **No `Task`/`TaskCreate` tools available?** Skip task tracking and subagent parallelism
 regardless of size: work through every phase below yourself, sequentially, in order.
 Nothing about the workflow's correctness depends on the task system; it only depends on
-doing Discovery → Research → Plan → Implement → Verify → Commit in that order.
+doing Discovery, Research, Plan, Implement, Verify, then Commit in that order.
 
 **Running in an eval or sandbox harness?** Never call the real session
 `Task`/`TaskCreate`/`TaskUpdate`/`TaskList` tools there: those would mutate the

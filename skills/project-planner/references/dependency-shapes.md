@@ -10,7 +10,7 @@ TaskUpdate: { taskId: "B", addBlockedBy: ["A"] }
 TaskUpdate: { taskId: "C", addBlockedBy: ["B"] }
 ```
 
-## Parallel Split → Converge
+## Parallel split, then converge
 `A → (B ‖ C ‖ D) → E`: B/C/D are independent once A finishes; E waits for all three.
 ```
 TaskUpdate: { taskId: "B", addBlockedBy: ["A"] }
@@ -45,5 +45,5 @@ TaskUpdate: { taskId: "deploy-50pct", addBlockedBy: ["monitor-10pct"] }
       \|/
        E (integration)
 ```
-Same pattern as Parallel Split → Converge; label tasks by team in the subject so the graph reads
+Same pattern as "Parallel split, then converge"; label tasks by team in the subject so the graph reads
 clearly (`"Backend: implement API"`, `"Frontend: build UI"`).

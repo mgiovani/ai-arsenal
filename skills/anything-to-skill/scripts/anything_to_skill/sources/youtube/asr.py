@@ -27,7 +27,6 @@ def fetch_audio(url: str, workdir: Path) -> Path:
 
 
 def transcribe(audio: Path, model: str | None = None) -> list[tuple[float, str]]:
-    """(start_seconds, text) segments via mlx-whisper on Apple silicon, else faster-whisper."""
     if sys.platform == 'darwin' and platform.machine() == 'arm64':
         import mlx_whisper  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
 

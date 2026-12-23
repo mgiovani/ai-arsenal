@@ -177,11 +177,14 @@ validate-structure: ## Validate repository structure
 		exit 1; \
 	fi
 
+# Validates a copy without ignored files: they exhaust the validator.
 validate-plugins: ## Validate both marketplace and plugin manifests
 	@echo "$(BLUE)Validating Claude Code plugin manifests...$(RESET)"
 	@echo
 	@echo "$(BLUE)1. Validating marketplace manifest...$(RESET)"
-	@if claude plugin validate . 2>&1 | tee /tmp/marketplace-validation.log; then \
+	@tree=$$(mktemp -d); trap 'rm -rf "$$tree"' EXIT; \
+	git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null | tar -xf - -C "$$tree"; \
+	if claude plugin validate "$$tree" 2>&1; then \
 		echo "$(GREEN)✔ Marketplace manifest validation passed$(RESET)"; \
 		marketplace_valid=1; \
 	else \
@@ -190,7 +193,7 @@ validate-plugins: ## Validate both marketplace and plugin manifests
 	fi; \
 	echo; \
 	echo "$(BLUE)2. Validating plugin manifest...$(RESET)"; \
-	if claude plugin validate .claude-plugin/plugin.json 2>&1 | tee /tmp/plugin-validation.log; then \
+	if claude plugin validate .claude-plugin/plugin.json 2>&1; then \
 		echo "$(GREEN)✔ Plugin manifest validation passed$(RESET)"; \
 		plugin_valid=1; \
 	else \

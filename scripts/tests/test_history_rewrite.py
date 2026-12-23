@@ -1,4 +1,4 @@
-"""Tests for the oss-launch history rewrite script (needs git and git-filter-repo)."""
+# Needs git and git-filter-repo.
 
 # ruff: noqa: S105, S607
 

@@ -1,5 +1,3 @@
-"""Unit tests for the version bump script."""
-
 import json
 from pathlib import Path
 
@@ -96,8 +94,7 @@ def test_missing_targets_key_reports_targets(
 def test_target_missing_file_key_reports_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A present 'targets' list whose entry lacks 'file' must not be misreported
-    # as a missing 'targets' key.
+    # Entry lacking 'file' isn't a missing 'targets'.
     _setup(tmp_path, monkeypatch, [{'not_file': 'x'}])
     monkeypatch.setattr('sys.argv', ['bump_version.py', '2.0.0'])
 

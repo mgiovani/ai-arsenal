@@ -6,28 +6,15 @@
 #   "rich",
 # ]
 # ///
-"""
-Eval runner for agent skills.
-
-Runs with-skill and baseline comparisons for all evals defined in evals/evals.json.
-Requires the `claude` CLI to be installed and authenticated.
-
-Usage:
-    uv run python skills/create-skill/scripts/run_eval.py <skill_path>
-    uv run python skills/create-skill/scripts/run_eval.py <skill_path> --eval eval-1
-    uv run python skills/create-skill/scripts/run_eval.py <skill_path> \\
-        --model claude-haiku-5-5
-
-Exit codes:
-    0 - all evals ran successfully
-    1 - one or more evals failed to run
-"""
+# Requires an authenticated `claude` CLI.
 
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -43,6 +30,8 @@ from rich.progress import (
 )
 from rich.table import Table
 
+USAGE = """Run evals for a skill: with-skill vs baseline comparison."""
+
 console = Console()
 
 DEFAULT_MODEL = 'claude-haiku-5-5'
@@ -50,7 +39,6 @@ MAX_WORKERS = 4
 
 
 def load_evals(skill_path: Path) -> dict:
-    """Load eval definitions from evals/evals.json."""
     evals_file = skill_path / 'evals' / 'evals.json'
     if not evals_file.exists():
         msg = f'evals/evals.json not found in {skill_path}'
@@ -61,17 +49,11 @@ def load_evals(skill_path: Path) -> dict:
 def run_claude(
     prompt: str,
     model: str,
+    cwd: Path,
 ) -> tuple[str, float]:
-    """Run a claude -p call and return (output, duration_seconds).
-
-    Args:
-        prompt: The prompt to send
-        model: Claude model to use
-
-    Returns:
-        Tuple of (output_text, duration_seconds)
-    """
+    # Project settings only: user skills would skew both.
     cmd = ['claude', '-p', prompt, '--model', model, '--output-format', 'text']
+    cmd += ['--setting-sources', 'project']
 
     start = time.time()
     try:
@@ -81,6 +63,7 @@ def run_claude(
             capture_output=True,
             text=True,
             timeout=300,
+            cwd=cwd,
         )
         duration = time.time() - start
 
@@ -99,28 +82,36 @@ def run_claude(
         )
 
 
+def run_with_and_without_skill(
+    prompt: str, skill_path: Path, model: str
+) -> tuple[tuple[str, float], tuple[str, float]]:
+    with tempfile.TemporaryDirectory() as tmp:
+        with_skill, baseline = Path(tmp) / 'a', Path(tmp) / 'b'
+        baseline.mkdir()
+        # Without evals: the assertions would leak answers.
+        shutil.copytree(
+            skill_path,
+            with_skill / '.claude' / 'skills' / skill_path.resolve().name,
+            ignore=lambda folder, _: ['evals'] if Path(folder) == skill_path else [],
+        )
+        return run_claude(prompt, model, with_skill), run_claude(prompt, model, baseline)
+
+
 def run_single_eval(
     eval_case: dict,
-    _skill_path: Path,
+    skill_path: Path,
     model: str,
     results_dir: Path,
 ) -> dict:
-    """Run one eval case: with-skill + baseline.
-
-    Returns dict with eval results.
-    """
     eval_id = eval_case['id']
     prompt = eval_case['prompt']
     eval_dir = results_dir / eval_id
     eval_dir.mkdir(parents=True, exist_ok=True)
 
-    # Run with-skill (skill active) and baseline (no skill active).
-    # skill_path is logged in results for traceability; claude -p determines
-    # skill loading from its own environment configuration.
-    with_skill_output, with_skill_duration = run_claude(prompt, model)
-
-    # Run baseline (no skill)
-    baseline_output, baseline_duration = run_claude(prompt, model)
+    (
+        (with_skill_output, with_skill_duration),
+        (baseline_output, baseline_duration),
+    ) = run_with_and_without_skill(prompt, skill_path, model)
 
     (eval_dir / 'with_skill.txt').write_text(with_skill_output, encoding='utf-8')
     (eval_dir / 'baseline.txt').write_text(baseline_output, encoding='utf-8')
@@ -135,7 +126,9 @@ def run_single_eval(
 
     return {
         'eval_id': eval_id,
-        'success': not with_skill_output.startswith('ERROR'),
+        'success': not any(
+            output.startswith('ERROR') for output in (with_skill_output, baseline_output)
+        ),
         'with_skill': with_skill_output,
         'baseline': baseline_output,
         'timing': timing,
@@ -148,11 +141,6 @@ def run_all_evals(
     model: str,
     only_eval: str | None = None,
 ) -> list[dict]:
-    """Run all evals (or a single one if specified).
-
-    Uses ProcessPoolExecutor for parallel execution.
-    Returns list of result dicts.
-    """
     results_dir = skill_path / 'evals' / 'results'
     results_dir.mkdir(parents=True, exist_ok=True)
 
@@ -174,7 +162,7 @@ def run_all_evals(
     ) as progress:
         task = progress.add_task('Running evals...', total=len(eval_cases))
 
-        # Each eval runs 2 claude calls, do them with limited parallelism
+        # Two claude calls each: limit parallelism.
         with ProcessPoolExecutor(
             max_workers=min(MAX_WORKERS, len(eval_cases))
         ) as executor:
@@ -208,7 +196,6 @@ def run_all_evals(
 
 
 def print_summary(results: list[dict]) -> None:
-    """Print a summary table of eval run results."""
     table = Table(title='Eval Run Summary', show_header=True)
     table.add_column('Eval ID', style='cyan')
     table.add_column('Status', justify='center')
@@ -231,12 +218,11 @@ def print_summary(results: list[dict]) -> None:
     console.print('[dim]Next: run generate_report.py after grading is complete[/dim]')
 
 
-@click.command()
+@click.command(help=USAGE)
 @click.argument('skill_path', type=click.Path(exists=True, path_type=Path))
 @click.option('--eval', 'only_eval', default=None, help='Run only this eval ID')
 @click.option('--model', default=DEFAULT_MODEL, help='Claude model to use')
 def main(skill_path: Path, only_eval: str | None, model: str) -> None:
-    """Run evals for a skill: with-skill vs baseline comparison."""
     console.print(f'[bold blue]Running evals for:[/bold blue] {skill_path.name}')
 
     try:

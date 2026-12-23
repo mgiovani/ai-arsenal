@@ -10,10 +10,6 @@
 #   "laya",
 # ]
 # ///
-"""ingest_web with the local Laya model ranking which links to follow.
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

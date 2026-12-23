@@ -1,6 +1,3 @@
-"""CC-SKILL-LISTING/DUP/UNUSED, CC-PLUGIN-UNUSED, CC-MCP-UNUSED: what's listed
-at startup versus what a session's transcripts show actually got used."""
-
 from __future__ import annotations
 
 from collections import Counter
@@ -64,8 +61,7 @@ def _by_source(names: list[str]) -> str:
 def check_skill_dup_and_unused(
     sessions: list[SessionData],
 ) -> tuple[list[Finding], dict[str, object]]:
-    # Judge the setup as it is now: the most recent session's startup listing.
-    # A union over the window would flag skills since removed or renamed.
+    # Latest listing only: old skills get removed.
     latest = max(
         (s for s in sessions if s.startup_skill_names),
         key=lambda s: s.requests[-1].ts if s.requests else 0.0,
@@ -190,9 +186,7 @@ def check_mcp_unused(
     home: Path, project: Path, sessions: list[SessionData]
 ) -> tuple[list[Finding], dict[str, object]]:
     servers, mcp_json_ok = _configured_mcp_servers(home, project)
-    # A connector (claude.ai Vercel, a plugin MCP stub) may never appear in
-    # .claude.json/.mcp.json, only in a session's deferred_tools_delta; judge
-    # the setup as it is now, from the latest session, same as skill listing.
+    # Some connectors exist only in session deltas.
     latest = max(
         (s for s in sessions if s.deferred_tool_names),
         key=lambda s: s.requests[-1].ts if s.requests else 0.0,

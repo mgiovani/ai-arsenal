@@ -1,14 +1,8 @@
 ---
 name: refactor
-description: "Restructures existing code without changing its behavior: maps callers and test coverage, adds characterization tests where coverage is thin, then applies the change in small steps verified against the full test suite after each one. Use when the user wants to refactor, extract a method or class, simplify logic, reduce duplication, improve naming, restructure modules, or pay down technical debt in code that already works. Not for adding new functionality (use implement-feature) or fixing broken behavior (use fix-bug)."
+description: "Restructures existing code without changing its behavior: names the code smell, picks the smallest technique or design pattern that removes it, adds characterization tests where coverage is thin, then applies the change in small steps verified against the full test suite after each one. Use when the user wants to refactor, clean up code smells, extract a method or class, simplify logic, reduce duplication, improve naming, restructure modules, move code to a design pattern, or pay down technical debt in code that already works. Not for adding new functionality (use implement-feature) or fixing broken behavior (use fix-bug)."
 disable-model-invocation: false
 argument-hint: "<refactoring_description> [--scope file|module|project] [--interactive]"
-hooks:
-  Stop:
-    - hooks:
-      - type: agent
-        prompt: "Run the Phase 4 Quality Gates Checklist from SKILL.md against the current diff and the test/lint/type-check commands discovered in Phase 0 (fall back to CLAUDE.md or project files if Phase 0 wasn't run). If any item fails, return decision: block with the specific failing item named. Only allow stopping when every item passes."
-        timeout: 180
 metadata:
   summary: "Restructure existing code without changing behavior, verified against the full test suite at each step"
 ---
@@ -33,12 +27,12 @@ Refactoring changes code structure WITHOUT changing behavior. Every step must be
 4. Change one small, verifiable thing at a time. Never combine steps into a single edit.
 5. Refactoring changes structure, not behavior: no new features, no bug fixes. Those are separate tasks (`implement-feature`, `fix-bug`), and Phase 0's scope gate below is where this gets enforced, not just stated.
 6. Never claim a structure you haven't verified by reading the actual files.
-7. When several call sites share logic, consolidate it into one place and delete the copies, rather than wrapping them in a new abstraction.
+7. When three or more call sites share logic, or the user asks to merge fewer, consolidate it into one place and delete the copies, rather than wrapping them in a new abstraction. The rule of three is about copies across call sites: a fragment repeated in every branch of one conditional is moved out even with two branches.
 8. Simplifying structure must never remove a validation check or an error/data-loss path, nor a security control or an accessibility branch already in place. Losing any of those counts as a behavior change, not a refactor, so stop and re-scope it separately.
 
 ## Quality Gates
 
-A Stop hook re-runs the Phase 4 Quality Gates Checklist automatically and blocks completion if any item fails, see the hook prompt above for the exact wording.
+Before finishing, run the Phase 4 Quality Gates Checklist against the current diff. If any item fails, fix it and re-run the checklist: the refactor is not complete until every item passes.
 
 ## Task Management
 
@@ -51,6 +45,8 @@ The Phase 0 scope gate below always runs, even on the skip path: it's a five-sec
 - Formatting or style-only fix
 - Single-line simplification
 - Any single-file refactor (extract method, inline variable, simplify conditional) where one Grep enumerates every caller
+
+On this path, still do the Phase 1 diagnosis when the request is open-ended ("clean this up") or names a design pattern. When the user names the exact technique, just apply it. If no existing test exercises the code you are changing, write characterization tests first (Phase 2). Take several moves one at a time with a test run after each (Phase 3), never as one rewrite. If you diagnosed, end with the Phase 6 summary.
 
 **Use the full task chain (Phase 0-6 below)** when:
 - The refactoring spans multiple files
@@ -74,13 +70,19 @@ The Phase 0 scope gate below always runs, even on the skip path: it's a five-sec
 4. If it's genuinely unclear which half the user wants (e.g. the request could be read as "rename only" or "rename plus feature, your call"), use `AskUserQuestion` to ask before writing any code. Don't guess.
 5. Whichever path you took, the Phase 6 summary MUST name the deferred behavior-changing piece by name and point to `implement-feature` (or `fix-bug`). This is checked against the actual final message sent to the user, not against intent recorded earlier in the run: a run that does the refactor correctly but never says what it skipped has not passed this gate.
 
-No mixed scope detected → proceed straight to Step 0b.
+If no mixed scope is detected, proceed straight to Step 0b.
 
 **Step 0b: Project discovery:** discover the project's test/lint/type-check commands (CLAUDE.md, Makefile/justfile/package.json/pyproject.toml, an Explore/Haiku agent works well here for wider projects, prompt in `references/task-chain.md`). Run the full test suite and record the baseline before touching any code. Pre-existing failures aren't yours to fix, just don't let the refactoring add new ones.
 
 ### Phase 1: Scope Analysis
 
 Map every caller and dependent of the target: grep for direct calls and imports, plus type references and any dynamic or string-based lookups that might reference it. Then map its existing test coverage: what's tested, what's a gap. For a single-file target with an obvious blast radius, do this yourself; for a wider one, two Explore agents in parallel (callers/dependencies, then test coverage) save tokens, prompts in `references/task-chain.md`.
+
+**Diagnose, then pick the smallest fix:**
+
+1. Name each smell in the target with `file:line` evidence, using [references/smells.md](references/smells.md). Respect its "Leave it when" column: no visible pain, no change.
+2. Pick the smallest of that smell's first moves. Open [references/techniques.md](references/techniques.md) only for the row or recipe of a move you are unsure how to apply.
+3. Check whether a design pattern applies only if the pain is structural: the same conditional repeated across methods, variants that keep growing, vendor types leaking, copied algorithm skeletons. Run every question of the gate in [references/design-patterns.md](references/design-patterns.md). A pattern that fails one question is rejected, even if it is a textbook match, because an unneeded pattern leaves the code harder to read than before.
 
 If the refactoring spans more than 5 files, or changes a public API that external consumers depend on, confirm scope with `AskUserQuestion` before proceeding.
 
@@ -97,9 +99,9 @@ def test_char_calculate_total_with_discount():
 
 ### Phase 3: Incremental Refactoring
 
-Break the change into the smallest independently-verifiable steps. See [references/patterns.md](references/patterns.md) for the step sequence per technique (extract method, extract class, rename, move, simplify conditional, remove duplication, inline, decompose large function). For each step: make the change, run tests immediately.
+Break the change into the smallest independently-verifiable steps. See [references/techniques.md](references/techniques.md) for the step sequence per technique; those marked **(!)** can change behavior, so pin that behavior with a test first. Reach a design pattern through a series of these techniques, never in one rewrite. For each step: make the change, run tests immediately.
 
-Tests fail → stop, don't push through. Revert if it's a behavioral change and find a smaller step; only touch the test itself if it was asserting an implementation detail, not behavior; and check whether it's actually a pre-existing baseline failure. Never batch multiple steps before testing: that discipline is what separates refactoring from a rewrite in disguise.
+If tests fail, stop: don't push through. Revert if it's a behavioral change and find a smaller step; only touch the test itself if it was asserting an implementation detail, not behavior; and check whether it's actually a pre-existing baseline failure. Never batch multiple steps before testing: that discipline is what separates refactoring from a rewrite in disguise.
 
 For multi-file changes: update the target first, then update callers one at a time (testing after each), then clean up dead code last. When the change needs temporary duplication, keep old and new structures working side by side until every caller has migrated, then remove the old one.
 
@@ -111,7 +113,7 @@ Run every quality check the project has, against the Phase 0 baseline.
 - [ ] Full test suite passes (matches or exceeds Phase 0 baseline)
 - [ ] Characterization tests pass
 - [ ] No new lint or type errors
-- [ ] Code is cleaner/simpler than before (the actual point of doing this)
+- [ ] If Phase 1 named a smell, it is gone; in every case no new one appeared (Middle Man, Lazy Class, Speculative Generality). If the code is not clearer, find out why: usually several refactorings were mixed into one step
 - [ ] No accidental behavior changes; no leftover debug code or commented-out code
 - [ ] All callers updated, no dangling references
 
@@ -143,7 +145,9 @@ No behavioral changes.
 ### Phase 6: Summary Report
 
 Report:
-- what was restructured, and which technique was used
+- the smell found (`file:line`), if you diagnosed one; what was restructured, and which technique was used
+- the design pattern (or lighter form) introduced, or the one rejected, each with a one-line reason; skip this line if no pattern was in question
+- smells noticed outside the requested scope, listed but not fixed
 - files touched
 - before/after test results (must match)
 - any characterization tests added
@@ -159,5 +163,7 @@ Tests before and after every change are non-negotiable. Refactoring changes stru
 
 ## Additional Resources
 
-- [references/patterns.md](references/patterns.md): refactoring catalog with step-by-step procedures per technique; load when picking the step sequence for a specific refactoring type.
+- [references/smells.md](references/smells.md): 23 code smells with signs, first moves and when to leave them; load to diagnose the target in Phase 1.
+- [references/techniques.md](references/techniques.md): recipes for the common techniques, a table of all 66, and safety practices; load when picking or sequencing a technique. Go straight to the section you need.
+- [references/design-patterns.md](references/design-patterns.md): the gate a pattern must pass, 22 patterns plus Null Object, and how to refactor toward each; load only when the pain is structural or the user names a pattern.
 - [references/task-chain.md](references/task-chain.md): `TaskCreate`/`TaskUpdate` templates and Explore-agent prompts; load when running the full multi-file task chain (Phase 0-1).

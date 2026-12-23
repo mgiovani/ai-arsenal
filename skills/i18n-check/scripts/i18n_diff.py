@@ -3,14 +3,6 @@
 # requires-python = ">=3.10"
 # dependencies = ["pyyaml"]
 # ///
-"""Diff locale files against a default locale: missing, untranslated, orphan keys.
-
-Usage: i18n_diff.py DEFAULT_FILE OTHER_FILE [OTHER_FILE ...]
-
-Reads JSON (nested or flat) and YAML. A YAML file with a single top-level
-mapping (Rails: `en: {...}`) is unwrapped so its keys line up across locales.
-Exit 1 if any key is missing or a locale file cannot be read.
-"""
 
 # ruff: noqa: T201 -- CLI script, stdout is the interface
 from __future__ import annotations
@@ -19,6 +11,15 @@ import json
 import re
 import sys
 from pathlib import Path
+
+USAGE = """Diff locale files against a default locale: missing, untranslated, orphan keys.
+
+Usage: i18n_diff.py DEFAULT_FILE OTHER_FILE [OTHER_FILE ...]
+
+Reads JSON (nested or flat) and YAML. A YAML file with a single top-level
+mapping (Rails: `en: {...}`) is unwrapped so its keys line up across locales.
+Exit 1 if any key is missing or a locale file cannot be read.
+"""
 
 MIN_ARGS = 2
 INVARIANT_RE = re.compile(
@@ -73,7 +74,7 @@ def diff(base: dict[str, object], other: dict[str, object]) -> dict[str, list[st
 
 def main(argv: list[str]) -> int:
     if len(argv) < MIN_ARGS:
-        print(__doc__, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     base = flatten(load(Path(argv[0])))
     failed = False

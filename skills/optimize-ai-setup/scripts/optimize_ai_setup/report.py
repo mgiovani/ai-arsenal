@@ -1,5 +1,3 @@
-"""Rendering: the Report shape run() builds, and its text/JSON presentations."""
-
 from __future__ import annotations
 
 import json
@@ -25,37 +23,37 @@ def render_metrics_block(harness: str, metrics: dict[str, object]) -> list[str]:
     if harness == 'claude-code':
         if 'startup_median_tok' in metrics:
             lines.append(
-                f'startup    median {fmt_num(metrics["startup_median_tok"])} tok · '
+                f'startup    median {fmt_num(metrics["startup_median_tok"])} tok, '
                 f'p90 {fmt_num(metrics["startup_p90_tok"])} tok | '
-                f'skills {fmt_num(metrics.get("skills_tok", 0))} · '
-                f'mcp tool names {fmt_num(metrics.get("mcp_tool_names_tok", 0))} · '
-                f'mcp instructions {fmt_num(metrics.get("mcp_instructions_tok", 0))} · '
+                f'skills {fmt_num(metrics.get("skills_tok", 0))}, '
+                f'mcp tool names {fmt_num(metrics.get("mcp_tool_names_tok", 0))}, '
+                f'mcp instructions {fmt_num(metrics.get("mcp_instructions_tok", 0))}, '
                 f'hooks {fmt_num(metrics.get("hooks_tok", 0))}'
             )
         if 'hit_pct' in metrics:
             lines.append(
-                f'cache      hit {metrics["hit_pct"]}% of prompt tok · '
+                f'cache      hit {metrics["hit_pct"]}% of prompt tok, '
                 f'writes {metrics["write_pct"]}% '
                 f'(≈{metrics.get("write_cost_share_pct", 0)}% of cost)'
             )
         if 'rebuilds' in metrics:
             causes = get_dict(metrics, 'causes')
-            causes_str = ' · '.join(f'{k} {v}' for k, v in causes.items())
+            causes_str = ', '.join(f'{k} {v}' for k, v in causes.items())
             lines.append(
-                f'rebuilds   {metrics["rebuilds"]} · {fmt_num(metrics["rewritten_tok"])} '
+                f'rebuilds   {metrics["rebuilds"]}, {fmt_num(metrics["rewritten_tok"])} '
                 f'tok | {causes_str}'
             )
         if 'peak_p90_tok' in metrics:
             lines.append(
-                f'context    peak p50 {fmt_num(metrics["peak_p50_tok"])} · '
-                f'p90 {fmt_num(metrics["peak_p90_tok"])} · '
+                f'context    peak p50 {fmt_num(metrics["peak_p50_tok"])}, '
+                f'p90 {fmt_num(metrics["peak_p90_tok"])}, '
                 f'{metrics.get("pct_turns_over_400k", 0)}% of turns >=400K'
             )
         if metrics.get('model_share_pct'):
-            share = ' · '.join(f'{m} {p}%' for m, p in metrics['model_share_pct'].items())
+            share = ', '.join(f'{m} {p}%' for m, p in metrics['model_share_pct'].items())
             lines.append(f'{"models":<11}{share}')
         if metrics.get('subagent_model_share_pct'):
-            share = ' · '.join(
+            share = ', '.join(
                 f'{m} {p}%' for m, p in metrics['subagent_model_share_pct'].items()
             )
             lines.append(f'{"subagents":<11}{share}')
@@ -103,7 +101,7 @@ class Report:
 
 def render_text(report: Report, *, show_all: bool) -> None:
     lines: list[str] = [
-        f'optimize-ai-setup evidence · window {report.days}d · project '
+        f'optimize-ai-setup evidence, window {report.days}d, project '
         f'{report.project.name}'
     ]
 
@@ -114,13 +112,13 @@ def render_text(report: Report, *, show_all: bool) -> None:
             f'{name} ({sessions} sessions)' if isinstance(sessions, int) else name
         )
     lines.append(
-        'detected: ' + ' · '.join(detected_parts)
+        'detected: ' + ', '.join(detected_parts)
         if detected_parts
         else 'no harness detected'
     )
 
     if report.sampled:
-        lines.append('sampled: ' + ' · '.join(report.sampled))
+        lines.append('sampled: ' + ', '.join(report.sampled))
 
     for name in report.detected:
         lines.append('')

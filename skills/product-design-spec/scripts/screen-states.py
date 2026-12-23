@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Lint the critical screen specs in a design spec.
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+USAGE = """Lint the critical screen specs in a design spec.
 
 A "critical screen" is any section whose heading carries a screen id (SCR-NN).
 For each one this checks that it:
@@ -21,24 +30,14 @@ so the same file holds a big inventory and a few full specs without noise.
 Findings print as `SEVERITY  file:line  message`; exits nonzero on any MAJOR.
 """
 
-from __future__ import annotations
-
-import argparse
-import re
-import sys
-import tempfile
-from pathlib import Path
-
 DEFAULT_DIR = 'docs/specs/design'
 MAX_FULL_SPECS = 3
 
 HEADING_RE = re.compile(r'^(#{1,6})\s+(.*)$')
-# A full screen spec is a heading that carries a screen id, e.g. "### SCR-01 — Login".
 SCREEN_HEADING_RE = re.compile(r'\bSCR-[A-Za-z0-9]+\b')
 REQUIREMENT_ID_RE = re.compile(r'\bPRD-(FR|NFR|UX|SEC|DATA|DES)-\d{3,}\b')
 
-# State keywords (searched case-insensitively over the block body). "N/A" next to
-# a state keyword still counts as covered — the author consciously addressed it.
+# "N/A" next to a state still counts.
 EMPTY_RE = re.compile(r'\bempty\b', re.IGNORECASE)
 ERROR_RE = re.compile(
     r'\b(validation[\s-]?error|recoverable[\s-]?error|error)\b', re.IGNORECASE
@@ -53,12 +52,7 @@ SEVERITY_ORDER = {'MAJOR': 0, 'MINOR': 1}
 
 
 def find_screen_blocks(lines: list[str]) -> list[dict]:
-    """Split into blocks that start at a heading carrying a screen id (SCR-NN).
-
-    A block's body runs until the next heading of any level, so bold-label fields
-    (**States**, **Responsive**, ...) inside the screen stay attached to it.
-    Non-screen headings close any open block without opening a new one.
-    """
+    # Any heading ends a block; bold labels don't.
     blocks: list[dict] = []
     current: dict | None = None
     for i, line in enumerate(lines, start=1):
@@ -190,9 +184,7 @@ def _selftest() -> bool:
 
 **Acceptance criteria** — Given data, when loaded, then widgets shown.
 """
-    # SCR-03 is a table row (inventory), not a heading -> skipped.
-    # SCR-01 is complete -> 0 findings.
-    # SCR-02 is missing empty, error, permission, a11y, responsive, traces -> 6 MAJOR.
+    # SCR-01 complete; SCR-02: 6 MAJOR; SCR-03 skipped.
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp) / 'design'
         d.mkdir()
@@ -207,7 +199,7 @@ def _selftest() -> bool:
         text, _ = format_findings(findings, d)
         assert 'NOT READY' in text
 
-    # Over-spec: 4 complete screens -> 0 MAJOR, 1 MINOR advisory.
+    # Over-spec: 4 complete screens -> 1 MINOR.
     one = """### SCR-{n} — Screen {n}
 
 **States**: loading, empty, populated, validation-error, permission-denied, success.
@@ -233,7 +225,7 @@ def _selftest() -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=USAGE)
     parser.add_argument('--dir', default=DEFAULT_DIR, help='design-spec dir to lint')
     parser.add_argument('--selftest', action='store_true')
     args = parser.parse_args()

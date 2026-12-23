@@ -16,9 +16,9 @@ that would bloat it.
 ## The four phases
 
 1. Discover: read the approved PRD, harvest every `PRD-<CAT>-NNN` id, detect the component library, pick
-   the discovery mode (cold → 3-5 lettered questions; warm → synthesize + gap check). Tag findings
+   the discovery mode (cold: 3-5 lettered questions; warm: synthesize + gap check). Tag findings
    CONFIRMED / INFERRED / UNKNOWN.
-2. Thin-slice one journey: sketch the IA, then spec one critical journey end-to-end (flow → screens →
+2. Thin-slice one journey: sketch the IA, then spec one critical journey end-to-end (flow, screens,
    states) before going wide. A thin slice is cheap to correct and a finished tree is not, so produce
    output early.
 3. Plan gate (authorization): present the IA, the screen inventory, and the 2-3 screens you'll spec in

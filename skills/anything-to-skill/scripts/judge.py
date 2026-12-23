@@ -5,10 +5,6 @@
 #   "laya",
 # ]
 # ///
-"""Advisory local judge of a drafted structure, using the Laya model.
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

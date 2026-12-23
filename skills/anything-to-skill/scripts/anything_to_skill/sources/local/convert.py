@@ -21,7 +21,6 @@ class ConversionError(RuntimeError):
 
 
 def outline(markdown: str, max_level: int = 2, limit: int = 40) -> list[str]:
-    """Heading texts down to max_level, skipping fenced code; the chapter breadcrumb hint."""
     out: list[str] = []
     in_fence = False
     for line in markdown.splitlines():
@@ -44,7 +43,7 @@ def _steps(path: Path) -> list[str]:
 
 
 def _thin(markdown: str) -> bool:
-    """Scanned pages export as bare image placeholders, which should escalate to OCR."""
+    # scanned pages export placeholders: escalate to OCR
     return len(_IMAGE_PLACEHOLDER.sub('', markdown).strip()) < MIN_CHARS
 
 
@@ -54,7 +53,7 @@ def _docling_module(name: str) -> Any:
 
 @cache
 def _docling(step: str, image: bool) -> Any:
-    """A cached converter per step, so a batch of PDFs loads each model set once."""
+    # cached: batches load each model once
     dc = _docling_module('document_converter')
     if step == 'default':
         return dc.DocumentConverter()
@@ -103,12 +102,7 @@ def _pdftotext(path: Path) -> str:
 
 
 def convert(path: Path) -> tuple[str, str | None]:
-    """(markdown, title) via docling with the fallback chain; imports docling lazily.
-
-    PDFs escalate standard -> accurate -> OCR -> pypdfium2 backend -> pdftotext. A step
-    that raises or yields next to no text moves on to the next one. pdftotext output is
-    plain layout text, not markdown, and is the last resort.
-    """
+    # escalate on errors or near-empty; pdftotext last
     errors: list[str] = []
     docling_missing = False
     for step in _steps(path):

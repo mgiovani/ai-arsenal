@@ -5,10 +5,6 @@
 #   "docling",
 # ]
 # ///
-"""Convert local PDF/DOCX/PPTX/EPUB/images to markdown with docling.
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

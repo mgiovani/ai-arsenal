@@ -1,5 +1,3 @@
-"""Unit tests for the project-illustrator asset deriver (loaded by path)."""
-
 import importlib.util
 from pathlib import Path
 from types import ModuleType
