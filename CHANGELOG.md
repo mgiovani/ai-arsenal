@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `refactor`: diagnoses before it changes anything. It names the code smell with evidence, picks the smallest technique that removes it, and checks design patterns against a gate that rejects unneeded ones. New references cover all 23 smells, 66 techniques and 22 patterns from refactoring.guru, paraphrased and linked. `references/patterns.md` is now `references/techniques.md`.
+
 ## [6.2.0] - 2026-10-25
 
 ### Changed
