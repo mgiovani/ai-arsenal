@@ -8,6 +8,6 @@ Keys: `select`, `extend-select`, `ignore`, `extend-ignore`, `exclude`, `check-im
 
 Caveats:
 
-- `exclude` applies only to directory walks, not to paths passed explicitly.
+- Up to 0.7.1, `exclude` applies only to directory walks. Later versions also apply it to paths passed explicitly.
 - `extend-ignore` is subtracted last, so it beats `extend-select`.
 - A repo config can hide findings. When the user asks for "everything", say which config was found, and offer `--no-config`.

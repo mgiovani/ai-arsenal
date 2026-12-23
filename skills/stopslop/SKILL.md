@@ -1,15 +1,17 @@
 ---
 name: stopslop
-description: Run the stopslop AI-slop linter with every rule, report findings, and render them for review. Use for "run stopslop", "slop report", "check for AI slop". Not for code review (use review-code).
+description: Run the stopslop AI-slop linter with every rule, report findings, and render them for review, or set it up to lint each file the agent edits. Use for "run stopslop", "slop report", "check for AI slop", "run stopslop after every edit". Not for code review (use review-code) or git pre-commit hooks.
 metadata:
-  summary: "Install stopslop, run a full all-rules AI-slop report, and render it as a markable page"
+  summary: "Install stopslop, run a full all-rules AI-slop report, render it as a markable page, and lint every agent edit"
 ---
 
 # stopslop
 
 Run the linter with every rule on, summarize from its JSON, and optionally turn the findings into a page the user marks up.
 
-## Checklist
+To lint files automatically as the agent edits them, follow `references/auto-lint.md` instead of the checklist.
+
+## Report checklist
 
 Copy this list and tick each step. A gate means stop and report if it fails.
 
@@ -25,4 +27,4 @@ Copy this list and tick each step. A gate means stop and report if it fails.
 - Quote counts only from the JSON the run printed. Never estimate a number.
 - Take rule names and codes only from `stopslop --list-rules`. Never invent one.
 - Exit 0 under default settings does not mean clean: Tier B findings do not fail by default. The full report uses `--fail-on-tier C`.
-- Never edit a file the user did not mark `fix`.
+- In a report, edit only what the user marked `fix`. When the edit hook returns findings, fix the ones your own edit introduced without asking, and leave older ones alone.

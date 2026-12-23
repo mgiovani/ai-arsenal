@@ -39,7 +39,21 @@
         "refactoring",
         "ci-cd"
       ],
-      "category": "productivity"
+      "category": "productivity",
+      "hooks": {
+        "PostToolUse": [
+          {
+            "matcher": "Edit|Write",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "s=\"${CLAUDE_PLUGIN_ROOT}/skills/stopslop/scripts/lint_edit.py\"; command -v stopslop >/dev/null && command -v python3 >/dev/null && [ -f \"$s\" ] || exit 0; python3 \"$s\"",
+                "timeout": 15
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "name": "cc-arsenal-dev",
@@ -154,7 +168,21 @@
         "./skills/review-plan/",
         "./skills/review-security/",
         "./skills/stopslop/"
-      ]
+      ],
+      "hooks": {
+        "PostToolUse": [
+          {
+            "matcher": "Edit|Write",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "s=\"${CLAUDE_PLUGIN_ROOT}/skills/stopslop/scripts/lint_edit.py\"; command -v stopslop >/dev/null && command -v python3 >/dev/null && [ -f \"$s\" ] || exit 0; python3 \"$s\"",
+                "timeout": 15
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "name": "cc-arsenal-docs",
