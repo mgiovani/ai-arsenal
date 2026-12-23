@@ -33,7 +33,7 @@ Refactoring changes code structure WITHOUT changing behavior. Every step must be
 4. Change one small, verifiable thing at a time. Never combine steps into a single edit.
 5. Refactoring changes structure, not behavior: no new features, no bug fixes. Those are separate tasks (`implement-feature`, `fix-bug`), and Phase 0's scope gate below is where this gets enforced, not just stated.
 6. Never claim a structure you haven't verified by reading the actual files.
-7. When three or more call sites share logic, or the user asks to merge fewer, consolidate it into one place and delete the copies, rather than wrapping them in a new abstraction.
+7. When three or more call sites share logic, or the user asks to merge fewer, consolidate it into one place and delete the copies, rather than wrapping them in a new abstraction. The rule of three is about copies across call sites: a fragment repeated in every branch of one conditional is moved out even with two branches.
 8. Simplifying structure must never remove a validation check or an error/data-loss path, nor a security control or an accessibility branch already in place. Losing any of those counts as a behavior change, not a refactor, so stop and re-scope it separately.
 
 ## Quality Gates
@@ -52,7 +52,7 @@ The Phase 0 scope gate below always runs, even on the skip path: it's a five-sec
 - Single-line simplification
 - Any single-file refactor (extract method, inline variable, simplify conditional) where one Grep enumerates every caller
 
-On this path, still do the Phase 1 diagnosis when the request is open-ended ("clean this up") or names a design pattern. When the user names the exact technique, just apply it.
+On this path, still do the Phase 1 diagnosis when the request is open-ended ("clean this up") or names a design pattern. When the user names the exact technique, just apply it. If no existing test exercises the code you are changing, write characterization tests first (Phase 2). Take several moves one at a time with a test run after each (Phase 3), never as one rewrite. If you diagnosed, end with the Phase 6 summary.
 
 **Use the full task chain (Phase 0-6 below)** when:
 - The refactoring spans multiple files
@@ -87,7 +87,7 @@ Map every caller and dependent of the target: grep for direct calls and imports,
 **Diagnose, then pick the smallest fix:**
 
 1. Name each smell in the target with `file:line` evidence, using [references/smells.md](references/smells.md). Respect its "Leave it when" column: no visible pain, no change.
-2. Pick the smallest technique that removes the smell from [references/techniques.md](references/techniques.md).
+2. Pick the smallest of that smell's first moves. Open [references/techniques.md](references/techniques.md) only for the row or recipe of a move you are unsure how to apply.
 3. Check whether a design pattern applies only if the pain is structural: the same conditional repeated across methods, variants that keep growing, vendor types leaking, copied algorithm skeletons. Run every question of the gate in [references/design-patterns.md](references/design-patterns.md). A pattern that fails one question is rejected, even if it is a textbook match, because an unneeded pattern leaves the code harder to read than before.
 
 If the refactoring spans more than 5 files, or changes a public API that external consumers depend on, confirm scope with `AskUserQuestion` before proceeding.
@@ -119,7 +119,7 @@ Run every quality check the project has, against the Phase 0 baseline.
 - [ ] Full test suite passes (matches or exceeds Phase 0 baseline)
 - [ ] Characterization tests pass
 - [ ] No new lint or type errors
-- [ ] The smell named in Phase 1 is gone, and no new one replaced it (Middle Man, Lazy Class, Speculative Generality). If the code is not clearer, find out why: usually several refactorings were mixed into one step
+- [ ] If Phase 1 named a smell, it is gone; in every case no new one appeared (Middle Man, Lazy Class, Speculative Generality). If the code is not clearer, find out why: usually several refactorings were mixed into one step
 - [ ] No accidental behavior changes; no leftover debug code or commented-out code
 - [ ] All callers updated, no dangling references
 
@@ -151,8 +151,8 @@ No behavioral changes.
 ### Phase 6: Summary Report
 
 Report:
-- the smell found (`file:line`), what was restructured, and which technique was used
-- the design pattern introduced, or the one considered and rejected with a one-line reason; skip this line if no pattern was in question
+- the smell found (`file:line`), if you diagnosed one; what was restructured, and which technique was used
+- the design pattern (or lighter form) introduced, or the one rejected, each with a one-line reason; skip this line if no pattern was in question
 - smells noticed outside the requested scope, listed but not fixed
 - files touched
 - before/after test results (must match)

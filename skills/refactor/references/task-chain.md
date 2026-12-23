@@ -26,7 +26,7 @@ p0 = TaskCreate:
 
 p1 = TaskCreate:
   subject: "Phase 1: Analyze refactoring scope"
-  description: "Map dependencies, callers, and test coverage for target code"
+  description: "Map dependencies, callers and test coverage; name the smells and pick the technique or pattern"
   activeForm: "Analyzing refactoring scope"
 
 p2 = TaskCreate:

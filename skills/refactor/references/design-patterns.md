@@ -26,7 +26,7 @@ Any no: use the plain technique, and say in the summary which pattern you reject
 
 **Use the language's lightest form.** Many patterns shrink in modern languages: Strategy and Command are often a function or a map of functions, State a discriminated union plus a transition function, Decorator a higher-order function, Iterator a generator, Builder keyword arguments, Singleton a module-level instance. Write classes only when the variants carry state or several methods each.
 
-For code samples, append `/python`, `/typescript`, `/go`, `/java` and so on to the base form `https://refactoring.guru/design-patterns/<pattern>`, for example `https://refactoring.guru/design-patterns/strategy/python/example`.
+For code samples, append `/<language>/example` to the pattern's page, for example `https://refactoring.guru/design-patterns/strategy/python/example`.
 
 ## Quick lookup by smell
 
@@ -50,11 +50,11 @@ For code samples, append `/python`, `/typescript`, `/go`, `/java` and so on to t
 
 | Pattern | Fits when existing code shows | Refactor toward it with | Skip it when |
 |---|---|---|---|
-| [Factory Method](https://refactoring.guru/design-patterns/factory-method) | Creation logic mixed into code that uses the product; subclasses need to vary what gets created; instances should be reused instead of rebuilt | Replace Constructor with Factory Method, then override per creator | No creator hierarchy exists: a creation function is enough |
+| [Factory Method](https://refactoring.guru/design-patterns/factory-method) | Creation logic mixed into code that uses the product; subclasses need to vary what gets created; instances should be reused instead of rebuilt | Move the constructor call into an overridable instance method on the creator, then override it per creator | No creator hierarchy exists: a creation function is enough |
 | [Abstract Factory](https://refactoring.guru/design-patterns/abstract-factory) | Families of products that must match; a class crowded with factory methods | Extract Class on the factory methods, then Extract Interface | There is only one family, or products do not depend on each other |
 | [Builder](https://refactoring.guru/design-patterns/builder) | Telescoping constructors; the same build steps give different representations; step-by-step tree construction | Extract the construction steps, then Extract Class | Keyword arguments or a parameter object cover it |
 | [Prototype](https://refactoring.guru/design-patterns/prototype) | Copy code that depends on concrete classes; subclasses that exist only as configuration presets | Move the copy logic into the class; replace preset subclasses with preset instances | Objects hold circular references, or the language's copy is enough |
-| [Singleton](https://refactoring.guru/design-patterns/singleton) | A shared resource that must have one instance, now built in several places | Replace Constructor with Factory Method returning the stored instance | Almost always prefer passing the instance in: Singleton hides coupling, hurts tests and needs care with threads |
+| [Singleton](https://refactoring.guru/design-patterns/singleton) | A shared resource that must have one instance, now built in several places | Replace Constructor with Factory Method returning the stored instance. Changes behavior if instances hold separate state or config: check every construction site first | Almost always prefer passing the instance in: Singleton hides coupling, hurts tests and needs care with threads |
 
 ## Structural
 
@@ -81,7 +81,7 @@ For code samples, append `/python`, `/typescript`, `/go`, `/java` and so on to t
 | [State](https://refactoring.guru/design-patterns/state) | Large conditionals on the same status field in several methods, with many or changing states | Replace Type Code with State/Strategy, then Replace Conditional with Polymorphism | Few states that rarely change |
 | [Strategy](https://refactoring.guru/design-patterns/strategy) | A large conditional choosing between versions of one algorithm; classes that differ only in one behavior | Extract Method per branch, then Replace Type Code with State/Strategy or a map of functions | A couple of algorithms that rarely change |
 | [Template Method](https://refactoring.guru/design-patterns/template-method) | Near-identical algorithms in sibling classes | Form Template Method | No hierarchy exists yet, or there are many steps: pass the differing step as a function |
-| [Visitor](https://refactoring.guru/design-patterns/visitor) | Unrelated operations piling up on the classes of a stable structure, such as export on tree nodes | Extract the operation into one class with a method per element type, then add `accept` | Element types change often: every visitor must change too |
+| [Visitor](https://refactoring.guru/design-patterns/visitor) | Unrelated operations piling up on the classes of a stable structure, such as export on tree nodes | Extract the operation into one class with a distinctly named method per element type (`exportCircle`), then add `accept` | Element types change often: every visitor must change too |
 
 [Null Object](https://refactoring.guru/introduce-null-object) sits outside the main catalog. It replaces repeated null checks with an object whose behavior is the default. Skip it when a missing value must be reported: a silent default would hide the error.
 

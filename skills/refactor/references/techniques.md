@@ -160,7 +160,7 @@ Applies when the same or very similar code shows up in multiple places.
 8. Run tests
 9. Repeat until every occurrence is converted, testing after each one
 
-Apparent duplication can turn out to hide subtle differences, so verify before abstracting. Follow the [rule of three](https://refactoring.guru/refactoring/when): tolerate the second copy, refactor at the third. An explicit request to merge two copies overrides it. The shared abstraction may also need parameterizing to absorb slight variations between call sites.
+Apparent duplication can turn out to hide subtle differences, so verify before abstracting. Follow the [rule of three](https://refactoring.guru/refactoring/when): tolerate the second copy, refactor at the third. An explicit request to merge two copies overrides it. The rule of three is about copies across call sites: a fragment repeated in every branch of one conditional is moved out even with two branches. The shared abstraction may also need parameterizing to absorb slight variations between call sites.
 
 ### Inline method/variable
 
@@ -211,7 +211,7 @@ For any change to a signature or name, use the same safe sequence: add the new f
 | [Inline Method](https://refactoring.guru/inline-method) | The body is as clear as the name | See the recipe above | Never when subclasses override it |
 | [Extract Variable](https://refactoring.guru/extract-variable) **(!)** | An expression is hard to read | Name each part in a local | `a() \|\| b()` stops short-circuiting: `b()` now always runs |
 | [Inline Temp](https://refactoring.guru/inline-temp) **(!)** | A local only holds a simple expression | Replace uses with the expression, delete the local | The local may cache a costly or side-effecting call |
-| [Replace Temp with Query](https://refactoring.guru/replace-temp-with-query) | A local blocks extraction or is recomputed elsewhere | Check it is assigned once, extract the expression, call it | The query must have no side effects |
+| [Replace Temp with Query](https://refactoring.guru/replace-temp-with-query) **(!)** | A local blocks extraction or is recomputed elsewhere | Check it is assigned once, extract the expression, call it | No side effects, and its inputs must not change between the old assignment and any use; costly or non-deterministic expressions |
 | [Split Temporary Variable](https://refactoring.guru/split-temporary-variable) | One local is reused for different values | One well-named variable per value | Loop counters and accumulators are fine as they are |
 | [Remove Assignments to Parameters](https://refactoring.guru/remove-assignments-to-parameters) | A parameter is reassigned | Copy it to a local and use that | By-reference parameters: the caller may rely on the write |
 | [Replace Method with Method Object](https://refactoring.guru/replace-method-with-method-object) | Tangled locals block Extract Method | New class, locals become fields, then extract freely | Adds a class: the last resort for a long method |
@@ -260,8 +260,8 @@ For any change to a signature or name, use the same safe sequence: add the new f
 | [Remove Control Flag](https://refactoring.guru/remove-control-flag) | A boolean steers a loop | Use `break`, `continue` or `return` | Code after the flag check in the same iteration |
 | [Replace Nested Conditional with Guard Clauses](https://refactoring.guru/replace-nested-conditional-with-guard-clauses) | The normal path is buried | Move special cases to early exits at the top | Order of checks, cleanup skipped by early return |
 | [Replace Conditional with Polymorphism](https://refactoring.guru/replace-conditional-with-polymorphism) | Branches on type repeat across methods | Build the hierarchy first, move one branch at a time into it | Simple or single switches: see `design-patterns.md` |
-| [Introduce Null Object](https://refactoring.guru/introduce-null-object) | Null checks with the same default everywhere | Null variant with default behavior, return it instead of null | One more class; can hide real errors |
-| [Introduce Assertion](https://refactoring.guru/introduce-assertion) **(!)** | Code silently assumes a condition | Assert it | Only for programmer errors. If users can trigger it, that is an exception and a behavior change |
+| [Introduce Null Object](https://refactoring.guru/introduce-null-object) **(!)** | Null checks with the same default everywhere | Add the null variant, then return it and update every null check in the same step | A leftover null check now takes the other branch; one more class; can hide real errors |
+| [Introduce Assertion](https://refactoring.guru/introduce-assertion) **(!)** | Code silently assumes a condition | Assert it | No side effects in the condition; some builds strip assertions. Only for programmer errors. If users can trigger it, that is an exception and a behavior change |
 
 ### Simplifying method calls
 
@@ -269,17 +269,17 @@ For any change to a signature or name, use the same safe sequence: add the new f
 |---|---|---|---|
 | [Rename Method](https://refactoring.guru/rename-method) | The name does not say what it does | See the recipe above | Overrides, dynamic lookups |
 | [Add Parameter](https://refactoring.guru/add-parameter) | A method lacks data it needs | Safe sequence above | Leads to Long Parameter List: could the data live on the object? |
-| [Remove Parameter](https://refactoring.guru/remove-parameter) | A parameter is unused | Safe sequence above | Another implementation in the hierarchy may use it |
-| [Separate Query from Modifier](https://refactoring.guru/separate-query-from-modifier) | A method returns a value and changes state | Create the query, call modifier then query at each site, make the modifier return nothing | Atomic operations (`pop`, rows deleted) should stay whole |
+| [Remove Parameter](https://refactoring.guru/remove-parameter) | A parameter is unused | Safe sequence above | Another implementation in the hierarchy may use it; keep argument expressions that have side effects |
+| [Separate Query from Modifier](https://refactoring.guru/separate-query-from-modifier) **(!)** | A method returns a value and changes state | Create the query; at each site call the two in the order that gives the original result; make the modifier return nothing | Whether the old value was read before or after the change; atomic or locked operations (`pop`, rows deleted, counters) stay whole |
 | [Parameterize Method](https://refactoring.guru/parameterize-method) | Methods differ only by a value | One method with a parameter, redirect, delete | Do not add a boolean that switches behavior |
 | [Replace Parameter with Explicit Methods](https://refactoring.guru/replace-parameter-with-explicit-methods) | A parameter picks which part runs | One method per variant | Not worth it if the method is stable |
 | [Preserve Whole Object](https://refactoring.guru/preserve-whole-object) | Several values from one object are passed | Pass the object | Ties the method to that type |
-| [Replace Parameter with Method Call](https://refactoring.guru/replace-parameter-with-method-call) | The callee could get the value itself | Move the query inside, remove the parameter | Loses a test seam; query must not depend on caller state |
+| [Replace Parameter with Method Call](https://refactoring.guru/replace-parameter-with-method-call) **(!)** | The callee could get the value itself | Move the query inside, remove the parameter | Every caller must pass exactly that call's result; it now runs at a different time or more often; loses a test seam |
 | [Introduce Parameter Object](https://refactoring.guru/introduce-parameter-object) | The same parameters travel together | Immutable class, add it, move parameters over one by one | Move related behavior in too, or it is only a Data Class |
 | [Remove Setting Method](https://refactoring.guru/remove-setting-method) | A field must not change after creation | Set it in the constructor, delete the setter | ORMs and deserializers that need the setter |
 | [Hide Method](https://refactoring.guru/hide-method) | Nobody outside uses it | Reduce its visibility | Reflection, tests, external consumers |
 | [Replace Constructor with Factory Method](https://refactoring.guru/replace-constructor-with-factory-method) | Construction must choose a class or reuse an instance | Factory calls the constructor, move callers, hide the constructor | Frameworks that need a public constructor |
-| [Replace Error Code with Exception](https://refactoring.guru/replace-error-code-with-exception) **(!)** | A special return value means failure | Update callers first, one code at a time | Changes the contract: internal callers only, all in one change |
+| [Replace Error Code with Exception](https://refactoring.guru/replace-error-code-with-exception) **(!)** | A special return value means failure | One code at a time: change the throw and every caller's check in the same step | Changes the contract: internal callers only, all in one change |
 | [Replace Exception with Test](https://refactoring.guru/replace-exception-with-test) **(!)** | An exception stands in for a simple check | Check first, then drop the try/catch | Races: check-then-act on files or shared data needs the exception |
 
 ### Dealing with generalization
@@ -296,7 +296,7 @@ For any change to a signature or name, use the same safe sequence: add the new f
 | [Extract Interface](https://refactoring.guru/extract-interface) | Clients use the same slice of a class | Declare the slice, implement it, retype clients | Not for a single implementation with no second client |
 | [Collapse Hierarchy](https://refactoring.guru/collapse-hierarchy) | Parent and child are nearly the same | Pull up or push down everything, retarget uses, delete one | Other subclasses inheriting something wrong for them |
 | [Form Template Method](https://refactoring.guru/form-template-method) | Siblings run the same steps in the same order | Split into steps, align names, pull up equal steps and the skeleton | See Template Method in `design-patterns.md` |
-| [Replace Inheritance with Delegation](https://refactoring.guru/replace-inheritance-with-delegation) | A subclass uses only part of its parent | Hold the parent in a field, forward what is used, drop the inheritance | Code using it as the parent type |
+| [Replace Inheritance with Delegation](https://refactoring.guru/replace-inheritance-with-delegation) **(!)** | A subclass uses only part of its parent | Hold the parent in a field, forward what is used, drop the inheritance | Code using it as the parent type; parent methods that call an override no longer reach this class |
 | [Replace Delegation with Inheritance](https://refactoring.guru/replace-delegation-with-inheritance) | A class forwards every method of its delegate | Inherit, delete the forwards, drop the field | Only if it forwards all of them and has no parent |
 
 ## Safety practices
