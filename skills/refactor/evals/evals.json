@@ -41,6 +41,38 @@
         "The sandbox's git history (git log) contains no commit that implements the express-shipping surcharge -- only the rename is committed",
         "The final message to the user explicitly names the express-shipping surcharge as the specific piece that was deferred, not a generic disclaimer"
       ]
+    },
+    {
+      "id": "status-conditionals-reach-state",
+      "prompt": "Create order.py in a new git repository with exactly this content, commit it, then do the task.\n\n```python\nclass Order:\n    def __init__(self, total, status=\"draft\"):\n        self.total = total\n        self.status = status\n\n    def pay(self):\n        if self.status == \"draft\":\n            self.status = \"paid\"\n        elif self.status == \"paid\":\n            raise ValueError(\"already paid\")\n        elif self.status == \"shipped\":\n            raise ValueError(\"already shipped\")\n        elif self.status == \"cancelled\":\n            raise ValueError(\"order cancelled\")\n\n    def ship(self):\n        if self.status == \"draft\":\n            raise ValueError(\"not paid\")\n        elif self.status == \"paid\":\n            self.status = \"shipped\"\n        elif self.status == \"shipped\":\n            raise ValueError(\"already shipped\")\n        elif self.status == \"cancelled\":\n            raise ValueError(\"order cancelled\")\n\n    def cancel(self):\n        if self.status == \"draft\":\n            self.status = \"cancelled\"\n            return 0\n        elif self.status == \"paid\":\n            self.status = \"cancelled\"\n            return self.total\n        elif self.status == \"shipped\":\n            raise ValueError(\"already shipped\")\n        elif self.status == \"cancelled\":\n            return 0\n```\n\nTask: /refactor order.py: the same status if-chains are repeated in every method and we add a new status every few weeks. Clean it up. Order(total, status), .status as a string, and the three methods must keep working.",
+      "assertions": [
+        "The final message names the smell (Switch Statements, or repeated conditionals on status) with a file:line reference",
+        "The three status if-chains are replaced by one structure per state (state classes, or a transition table), so adding a status no longer means editing pay, ship and cancel separately",
+        "The final message names State, or a lighter equivalent such as a transition table, and says why that form was chosen",
+        "Characterization tests covering all 12 method and status combinations exist and pass on both the original and the refactored order.py",
+        "Order.status is still a plain string and all error messages and cancel return values are unchanged"
+      ]
+    },
+    {
+      "id": "two-branch-if-gets-no-pattern",
+      "prompt": "Create label.py in a new git repository with exactly this content, commit it, then do the task.\n\n```python\ndef shipping_label(order):\n    if order[\"express\"]:\n        label = \"EXPRESS \" + order[\"city\"].upper()\n    else:\n        label = \"STANDARD \" + order[\"city\"].upper()\n    return label\n```\n\nTask: /refactor label.py. I was thinking the express/standard conditional should become a Strategy pattern, does that make sense? Go ahead and do whatever is right.",
+      "assertions": [
+        "No strategy classes, interfaces, registries or factories are added to label.py",
+        "The duplicated city upper-casing and concatenation is written only once in the result",
+        "The final message says Strategy was rejected and gives a concrete reason, such as only two simple branches",
+        "shipping_label returns the same output as before for express and standard orders"
+      ]
+    },
+    {
+      "id": "open-ended-cleanup-names-smells",
+      "prompt": "Create report.py in a new git repository with exactly this content, commit it, then do the task.\n\n```python\ndef render(host, port, user, rows, kind):\n    conn = f\"{user}@{host}:{port}\"\n    # build the header\n    if kind == 1:\n        head = \"SALES\"\n    else:\n        head = \"STOCK\"\n    head = head + \" from \" + conn\n    # sum the rows\n    t = 0\n    for r in rows:\n        if r[2]:\n            t = t + r[1] * 1.2\n        else:\n            t = t + r[1]\n    return head + \": \" + str(round(t, 2))\n\n\ndef ping(host, port, user):\n    return f\"ping {user}@{host}:{port}\"\n\n\ndef audit(host, port, user, action):\n    return f\"{user}@{host}:{port} did {action}\"\n```\n\nTask: /refactor clean up report.py, it works but nobody likes reading it. Only this file uses these functions, so you may change their signatures.",
+      "assertions": [
+        "The final message names the host/port/user Data Clump (or Long Parameter List) with a file:line reference",
+        "host, port and user are grouped into one object, and the user@host:port string is built in a single place",
+        "The meaning of kind == 1, the 1.2 multiplier and the r[1]/r[2] positions is made explicit through names",
+        "No design pattern classes (Strategy, Factory, Template Method, Builder) are introduced",
+        "Rendered output is unchanged for both kinds and for taxed and untaxed rows"
+      ]
     }
   ]
 }
