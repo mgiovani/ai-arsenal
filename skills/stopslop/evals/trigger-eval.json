@@ -8,6 +8,8 @@
   {"query": "lint the README for AI slop with stopslop and show me the worst files", "should_trigger": true},
   {"query": "is my changelog full of LLM filler? run stopslop on it", "should_trigger": true},
   {"query": "install stopslop and scan src/ for slop", "should_trigger": true},
+  {"query": "make stopslop run on every file codex edits", "should_trigger": true},
+  {"query": "I keep finding slop after claude edits my docs, can it check itself after each edit?", "should_trigger": true},
   {"query": "review this PR for bugs and performance problems", "should_trigger": false},
   {"query": "are the docs still accurate against the code?", "should_trigger": false},
   {"query": "commit my changes with a good message", "should_trigger": false},
@@ -16,5 +18,6 @@
   {"query": "audit my dependencies for vulnerabilities", "should_trigger": false},
   {"query": "rewrite this paragraph to sound less robotic", "should_trigger": false},
   {"query": "make the pre-commit hooks run ruff", "should_trigger": false},
+  {"query": "add a claude code hook that runs prettier after each edit", "should_trigger": false},
   {"query": "simplify the over-engineered parts of this module", "should_trigger": false}
 ]

@@ -186,7 +186,7 @@ make -C integrations/claude-code/claude-hi standard # Schedule 5-hour windows
 | [`review-perf`](skills/review-perf/) | Deep-dive performance audit of queries, algorithmic complexity, and resource leaks |
 | [`review-plan`](skills/review-plan/) | Adversarially review an implementation plan against the actual repository before any code is written |
 | [`review-security`](skills/review-security/) | OWASP Top 10 2025 security analysis with parallel scanning agents where available |
-| [`stopslop`](skills/stopslop/) | Install stopslop, run a full all-rules AI-slop report, and render it as a markable page |
+| [`stopslop`](skills/stopslop/) | Install stopslop, run a full all-rules AI-slop report, render it as a markable page, and lint every agent edit |
 | [`vrt-check`](skills/vrt-check/) | Runs the project's visual regression testing workflow, whatever tooling the repo actually uses |
 
 </details>

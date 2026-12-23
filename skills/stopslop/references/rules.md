@@ -2,14 +2,13 @@
 
 Source of truth: `stopslop --list-rules`. Run it for names, groups, tiers and defaults; do not recite rule names from memory.
 
-Groups usable in `--select` and `--ignore`: `artifact`, `structure`, `stdlib`, `rhetoric`, `verbosity`, `sourcing`, `format`, `provenance`. `ALL` is reserved for everything.
+The `GROUP` column lists the groups usable in `--select` and `--ignore`. The `DEFAULT` column shows which rules are off by default.
 
-Off by default: SLOP010, SLOP020, SLOP043, SLOP045, SLOP049. The full report command turns them on; SLOP010 needs `--check-imports` as well.
+`ALL` selects every rule except the `opinionated` group and SLOP010:
 
-Tiers:
+- `opinionated` is a house policy (no docstrings, short comments, short files). Add it with `--extend-select opinionated` only when the user asks for it.
+- SLOP010 needs `--check-imports`.
 
-- A: mechanical, fails by default
-- B: judgment, exit 0 by default
-- C: provisional, off by default
+Tiers are explained in `cli.md`.
 
 Codes and prefixes both work: `--ignore SLOP01` covers the SLOP01x range.

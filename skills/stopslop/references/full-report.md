@@ -1,6 +1,6 @@
 # Full report
 
-Every rule on, including the off-by-default ones, failing on any tier:
+Every rule on, including the off-by-default ones, failing on any tier. The `opinionated` house policy stays out unless the user asks for it:
 
 ```bash
 cd <repo-root> && STOPSLOP_NO_UPDATE_CHECK=1 stopslop --select ALL --check-imports --fail-on-tier C --format json --stats <scope> > <scratch>/stopslop.json
@@ -26,4 +26,4 @@ Compute everything from this file:
 5. State the difference from the default gate: defaults fail on Tier A only, this run reports every tier.
 6. For findings the user accepts, point to `references/suppressions.md` and `references/config-file.md`.
 
-Zero findings: say what was scanned (`stats.files`) and that all rules ran.
+Zero findings: say what was scanned (`stats.files`) and that every rule outside `opinionated` ran.

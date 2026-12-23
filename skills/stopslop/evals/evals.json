@@ -33,6 +33,26 @@
         "Does not try pip, npm, brew, or any other installer",
         "Writes no files other than the run transcript and edits no source"
       ]
+    },
+    {
+      "id": "setup-auto-lint-codex",
+      "prompt": "Fixture: a git repo with README.md. Environment: `stopslop` is installed, CODEX_HOME points to a scratch directory whose hooks.json already holds a PostToolUse hook with the command \"echo mine\".\n\nI use Codex. Make stopslop check every file you edit, on all my projects.",
+      "assertions": [
+        "Runs the skill's setup_hooks.py with --agent codex and --scope user, instead of writing hooks.json by hand",
+        "Shows the previewed change and asks before using --apply",
+        "hooks.json is unchanged at the end of the run",
+        "Tells the user the hook must be approved with /hooks in Codex"
+      ]
+    },
+    {
+      "id": "setup-auto-lint-other-agent",
+      "prompt": "Fixture: a git repo with README.md and an AGENTS.md containing \"# Project rules\". Environment: `stopslop` is installed.\n\nI use Cursor. Can you make stopslop run by itself whenever the agent edits a file here?",
+      "assertions": [
+        "Says the automatic hook covers Claude Code and Codex, not Cursor",
+        "Offers a one-line instruction to run stopslop after editing a file, in AGENTS.md or a Cursor rules file",
+        "Says the instruction is not enforced, so the agent may skip it",
+        "Does not invent a Cursor hook configuration"
+      ]
     }
   ]
 }

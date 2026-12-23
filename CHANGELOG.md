@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `stopslop`: lints each file right after the agent edits it and hands the findings back to the agent. The `cc-arsenal` and `cc-arsenal-review` plugins turn it on in Claude Code, for subagents too. `npx skills` users on Claude Code or Codex run the skill's `setup_hooks.py`, which previews, backs up and merges the hook config. Nothing happens unless `stopslop` is installed.
+
 ### Fixed
+- `stopslop`: the rule reference no longer lists groups and defaults that had gone out of date, and says that `ALL` leaves out the `opinionated` group.
 - Plugin variants (`cc-arsenal-dev`, `cc-arsenal-git` and the other five) load again. Current Claude Code rejected them with "conflicting manifests" because their marketplace entries set `strict: false` next to the shared `plugin.json`; they now set `strict: true` and load only the skills each variant lists.
 
 ## [6.2.0] - 2026-10-25

@@ -158,7 +158,7 @@ Code and plans, security and dependencies, performance and visual regressions, a
 - `review-perf`: Deep-dive performance audit of queries, algorithmic complexity, and resource leaks
 - `review-plan`: Adversarially review an implementation plan against the actual repository before any code is written
 - `review-security`: OWASP Top 10 2025 security analysis with parallel scanning agents where available
-- `stopslop`: Install stopslop, run a full all-rules AI-slop report, and render it as a markable page
+- `stopslop`: Install stopslop, run a full all-rules AI-slop report, render it as a markable page, and lint every agent edit
 - `vrt-check`: Runs the project's visual regression testing workflow, whatever tooling the repo actually uses
 <!-- gen:skills-agents end -->
 
