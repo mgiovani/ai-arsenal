@@ -1,6 +1,13 @@
 # stopslop config. Run: `make slop`.
 
+extend-select = ["opinionated"]
+
 # Skill templates ship placeholders (`[DESCRIBE]`, `<!-- fill in -->`) on purpose.
 # The Code of Conduct is the verbatim Contributor Covenant: third-party text.
 # Test fixtures are deliberately crude input for the parsers under test.
 exclude = ["**/assets/templates/**", "docs/CODE_OF_CONDUCT.md", "scripts/tests/fixtures/**"]
+
+# Render pages link each of these as one file, and templates name them by path.
+[per-file-ignores]
+"skills/render/assets/diagrams.js" = ["OPN003"]
+"skills/render/assets/page.js" = ["OPN003"]
