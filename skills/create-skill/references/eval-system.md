@@ -48,13 +48,15 @@ Read `evals/evals.json` from the skill directory. Each eval has:
 
 For each eval, run two parallel sessions via `claude -p`:
 
-With-skill run: The skill is loaded and active. The eval prompt is sent.
+With-skill run: The skill is installed, without its `evals/` folder. The eval prompt is sent.
 
-Baseline run: No skill loaded. The same eval prompt is sent.
+Baseline run: The skill is not installed. The same eval prompt is sent.
+
+Each run starts in its own empty temporary folder and ignores your user settings, so your other installed skills and plugins affect neither side. An eval prompt cannot rely on files from your project.
 
 The `run_eval.py` script handles this via `subprocess` + `claude -p --model haiku`:
 ```
-claude -p "[PROMPT]" --model claude-haiku-5-5
+claude -p "[PROMPT]" --model claude-haiku-5-5 --setting-sources project
 ```
 
 Results are saved to `evals/results/{eval_id}/`:

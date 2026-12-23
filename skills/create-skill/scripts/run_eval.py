@@ -11,8 +11,10 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -47,8 +49,11 @@ def load_evals(skill_path: Path) -> dict:
 def run_claude(
     prompt: str,
     model: str,
+    cwd: Path,
 ) -> tuple[str, float]:
+    # Project settings only: user skills would skew both.
     cmd = ['claude', '-p', prompt, '--model', model, '--output-format', 'text']
+    cmd += ['--setting-sources', 'project']
 
     start = time.time()
     try:
@@ -58,6 +63,7 @@ def run_claude(
             capture_output=True,
             text=True,
             timeout=300,
+            cwd=cwd,
         )
         duration = time.time() - start
 
@@ -76,9 +82,24 @@ def run_claude(
         )
 
 
+def run_with_and_without_skill(
+    prompt: str, skill_path: Path, model: str
+) -> tuple[tuple[str, float], tuple[str, float]]:
+    with tempfile.TemporaryDirectory() as tmp:
+        with_skill, baseline = Path(tmp) / 'a', Path(tmp) / 'b'
+        baseline.mkdir()
+        # Without evals: the assertions would leak answers.
+        shutil.copytree(
+            skill_path,
+            with_skill / '.claude' / 'skills' / skill_path.resolve().name,
+            ignore=lambda folder, _: ['evals'] if Path(folder) == skill_path else [],
+        )
+        return run_claude(prompt, model, with_skill), run_claude(prompt, model, baseline)
+
+
 def run_single_eval(
     eval_case: dict,
-    _skill_path: Path,
+    skill_path: Path,
     model: str,
     results_dir: Path,
 ) -> dict:
@@ -87,11 +108,10 @@ def run_single_eval(
     eval_dir = results_dir / eval_id
     eval_dir.mkdir(parents=True, exist_ok=True)
 
-    # claude -p's environment decides skill loading.
-    with_skill_output, with_skill_duration = run_claude(prompt, model)
-
-    # Run baseline (no skill)
-    baseline_output, baseline_duration = run_claude(prompt, model)
+    (
+        (with_skill_output, with_skill_duration),
+        (baseline_output, baseline_duration),
+    ) = run_with_and_without_skill(prompt, skill_path, model)
 
     (eval_dir / 'with_skill.txt').write_text(with_skill_output, encoding='utf-8')
     (eval_dir / 'baseline.txt').write_text(baseline_output, encoding='utf-8')
@@ -106,7 +126,9 @@ def run_single_eval(
 
     return {
         'eval_id': eval_id,
-        'success': not with_skill_output.startswith('ERROR'),
+        'success': not any(
+            output.startswith('ERROR') for output in (with_skill_output, baseline_output)
+        ),
         'with_skill': with_skill_output,
         'baseline': baseline_output,
         'timing': timing,
