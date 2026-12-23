@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Validate a PRD: bad/duplicate IDs, missing acceptance criteria, leftover
-placeholders, dangling links, vague requirement terms, a missing Non-Goals
-section (mandatory at medium+), unresolved [NEEDS CLARIFICATION] tags, and
-compound requirements that pack multiple behaviours into one statement.
-Findings print as `SEVERITY  file:line  message`; exits nonzero on
-CRITICAL/MAJOR."""
 
 from __future__ import annotations
 
@@ -14,25 +8,31 @@ import sys
 import tempfile
 from pathlib import Path
 
+USAGE = """Validate a PRD: bad/duplicate IDs, missing acceptance criteria, leftover
+placeholders, dangling links, vague requirement terms, a missing Non-Goals
+section (mandatory at medium+), unresolved [NEEDS CLARIFICATION] tags, and
+compound requirements that pack multiple behaviours into one statement.
+Findings print as `SEVERITY  file:line  message`; exits nonzero on
+CRITICAL/MAJOR."""
+
 DEFAULT_DIR = 'docs/specs/prd'
 
-# Six categories only: FR/NFR/UX/SEC/DATA here, plus DES owned by product-design-spec.
+# Six categories; DES owned by product-design-spec.
 REQUIREMENT_ID_RE = re.compile(r'PRD-(FR|NFR|UX|SEC|DATA|DES)-\d{3,}')
 HEADING_RE = re.compile(r'^(#{1,6})\s+(.*)$')
-# Brief (SMALL) tier states each requirement as a list item led by a bold ID,
-# e.g. `1. **PRD-FR-001** (Given ...)`; register those as requirement blocks too.
+# Brief tier: requirements are bold-ID list items.
 LIST_ITEM_ID_RE = re.compile(
     r'^\s*(?:[-*+]|\d+[.)])\s+\*\*(PRD-(?:FR|NFR|UX|SEC|DATA|DES)-\d{3,})\*\*'
 )
 PLACEHOLDER_RE = re.compile(r'\{\{[^}]*\}\}')
 TODO_RE = re.compile(r'\b(TODO|TBD|FIXME)\b')
-# The full eight-term vague-word blocklist (kept in sync with requirement-hygiene.md).
+# Kept in sync with requirement-hygiene.md.
 VAGUE_TERM_RE = re.compile(
     r'\b(fast|scalable|intuitive|robust|secure|seamless|user-friendly|performant)\b',
     re.IGNORECASE,
 )
 NEEDS_CLARIFICATION_RE = re.compile(r'\[NEEDS CLARIFICATION', re.IGNORECASE)
-# Obligation keywords, longest-form first so "MUST NOT" counts as one, not two.
+# Longest first: "MUST NOT" counts once.
 OBLIGATION_RE = re.compile(r'\b(MUST NOT|MUST|SHALL NOT|SHALL|SHOULD NOT|SHOULD)\b')
 COMMA_CONNECTOR_RE = re.compile(r',\s+(and|or)\s+', re.IGNORECASE)
 NON_GOALS_HEADING_RE = re.compile(r'non[\s-]?goals?', re.IGNORECASE)
@@ -44,15 +44,12 @@ SEVERITY_ORDER = {'CRITICAL': 0, 'MAJOR': 1, 'MINOR': 2}
 
 
 def _is_requirement_file(path: Path) -> bool:
-    """Files where a bare (no-ID) H3 heading counts as a broken requirement."""
     name = path.name.lower()
     return name == 'prd.md' or 'functional-requirements' in name
 
 
 def find_requirement_blocks(lines: list[str]) -> list[dict]:
-    """Split into blocks starting at each H3 heading (only H1-H3 close a block, so
-    an H4+ subheading stays part of the requirement body). Brief-tier requirements
-    written as bold-ID list items become their own single-line blocks."""
+    # H4+ subheadings stay in the requirement body.
     blocks: list[dict] = []
     current: dict | None = None
     for i, line in enumerate(lines, start=1):
@@ -64,7 +61,6 @@ def find_requirement_blocks(lines: list[str]) -> list[dict]:
             if len(m.group(1)) == 3:
                 current = {'line': i, 'heading': m.group(2).strip(), 'body': []}
             continue
-        # H4+ headings and normal lines are body content of the open block.
         if current is not None:
             current['body'].append((i, line))
         elif LIST_ITEM_ID_RE.match(line):
@@ -114,7 +110,6 @@ def check_links(path: Path, lines: list[str]) -> list[tuple]:
 def check_requirement_blocks(
     path: Path, lines: list[str]
 ) -> tuple[list[tuple], list[tuple[str, Path, int]]]:
-    """Returns (findings, [(req_id, path, line), ...]) for duplicate-ID tracking."""
     findings = []
     id_hits: list[tuple[str, Path, int]] = []
     is_req_file = _is_requirement_file(path)
@@ -134,8 +129,7 @@ def check_requirement_blocks(
         req_id = m.group(0)
         id_hits.append((req_id, path, block['line']))
         body_text = '\n'.join(text for _, text in block['body'])
-        # AC present via the explicit label OR a label-less Given/When/Then
-        # criterion (the condensed requirement shape used by the templates).
+        # Label-less Given/When/Then also counts as AC.
         has_label = bool(re.search(r'acceptance criteria', body_text, re.IGNORECASE))
         has_gwt = all(
             re.search(rf'\b{kw}\b', body_text, re.IGNORECASE) for kw in GWT_KEYWORDS
@@ -189,7 +183,6 @@ def check_requirement_blocks(
 def check_non_goals(
     md_paths: list[Path], texts: dict[Path, str], tier: str | None
 ) -> list[tuple]:
-    """A Non-Goals section is mandatory at medium+; MINOR-only at the small tier."""
     if not md_paths:
         return []
     for text in texts.values():
@@ -323,7 +316,7 @@ Some text with a {{placeholder}} and a link to [notes](missing-notes.md).
         bad_sevs = [f[0] for f in bad_findings]
         # CRITICAL: {{placeholder}} + bare no-ID heading = 2
         assert bad_sevs.count('CRITICAL') == 2, bad_findings
-        # MAJOR: dangling link + compound (2 MUST) + [NEEDS CLARIFICATION] + missing Non-Goals = 4
+        # Link, compound, clarification, Non-Goals: 4 MAJOR.
         assert bad_sevs.count('MAJOR') == 4, bad_findings
         # MINOR: vague 'fast' + vague 'scalable' = 2
         assert bad_sevs.count('MINOR') == 2, bad_findings
@@ -336,9 +329,7 @@ Some text with a {{placeholder}} and a link to [notes](missing-notes.md).
             small_findings
         )
 
-        # brief (SMALL) tier: requirements are bold-ID list items, not H3 headings.
-        # Label-less GWT satisfies AC presence; a non-goal that only mentions an ID
-        # is NOT a requirement; a list-item requirement with no GWT is still caught.
+        # Brief tier: non-goal ID mentions are ignored.
         brief = """# Feature brief
 
 ## Non-Goals
@@ -355,8 +346,7 @@ Some text with a {{placeholder}} and a link to [notes](missing-notes.md).
         (brief_dir / 'PRD.md').write_text(brief)
         brief_findings = validate_tree(brief_dir, tier='small')
         assert [f[0] for f in brief_findings].count('CRITICAL') == 0, brief_findings
-        # Only PRD-FR-002 (no GWT) trips missing-AC; PRD-FR-001 passes on label-less
-        # GWT, and the PRD-FR-050 non-goal reference is never treated as an ID hit.
+        # Only FR-002 lacks AC; FR-050 ignored.
         major = [f for f in brief_findings if f[0] == 'MAJOR']
         assert len(major) == 1, brief_findings
         assert 'PRD-FR-002' in major[0][3], major
@@ -367,7 +357,7 @@ Some text with a {{placeholder}} and a link to [notes](missing-notes.md).
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=USAGE)
     parser.add_argument('--dir', default=DEFAULT_DIR, help='PRD directory to validate')
     parser.add_argument(
         '--tier',

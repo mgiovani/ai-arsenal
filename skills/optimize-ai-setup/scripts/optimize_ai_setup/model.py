@@ -1,5 +1,3 @@
-"""The Finding shape every check returns, and the severity it sorts by."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -26,9 +24,7 @@ def make_finding(  # noqa: PLR0913 -- names is an optional 6th arg on an establi
     impact_tokens: float,
     names: list[str] | None = None,
 ) -> Finding:
-    # harness is filled in by run() once a collector's findings come back,
-    # since every finding from one collector shares the same harness.
-    # names holds the finding's concrete items, for a render step to cite.
+    # run() fills harness; names feeds the renderer.
     return Finding(
         id=check_id,
         severity=severity,

@@ -1,5 +1,22 @@
 #!/usr/bin/env python3
-"""Advisory requirement-hygiene helper (companion to validate.py).
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+# Shared with validate.py so parsing can't drift.
+from validate import (
+    COMMA_CONNECTOR_RE,
+    OBLIGATION_RE,
+    REQUIREMENT_ID_RE,
+    find_requirement_blocks,
+)
+
+USAGE = """Advisory requirement-hygiene helper (companion to validate.py).
 
 Two lints, both advisory (always exits 0 — these are suggestions, not gates):
 
@@ -14,23 +31,6 @@ Two lints, both advisory (always exits 0 — these are suggestions, not gates):
 Findings print as `LABEL  file:line  message`. See references/requirement-hygiene.md.
 """
 
-from __future__ import annotations
-
-import argparse
-import re
-import sys
-import tempfile
-from pathlib import Path
-
-# Shared verbatim with validate.py (same directory, always shipped together): import
-# rather than re-type so the six-category ID scheme and block parsing can never drift.
-from validate import (
-    COMMA_CONNECTOR_RE,
-    OBLIGATION_RE,
-    REQUIREMENT_ID_RE,
-    find_requirement_blocks,
-)
-
 DEFAULT_DIR = 'docs/specs/prd'
 MAX_STATEMENT_WORDS = 30
 
@@ -39,13 +39,12 @@ TRIGGER_RE = re.compile(
     r'\b(when|if|while|after|before|upon|once|during)\b', re.IGNORECASE
 )
 
-# Categories whose behaviour is system/non-UI, where EARS beats Gherkin.
+# System/non-UI categories: EARS beats Gherkin.
 NON_UI_CATEGORIES = {'NFR', 'SEC', 'DATA'}
 
 
 def statement_of(block: dict) -> tuple[int, str] | None:
-    """The normative statement = first body line carrying an obligation keyword.
-    (Acceptance-criteria lines use Given/When/Then without MUST, so they are skipped.)"""
+    # Given/When/Then lines lack MUST, so they're skipped.
     for line_no, text in block['body']:
         if OBLIGATION_RE.search(text):
             return line_no, text
@@ -164,7 +163,7 @@ The system MUST respond within 200 ms when the cache is warm.
         (target / 'PRD.md').write_text(fixture)
         findings = lint_tree(target)
         labels = [f[0] for f in findings]
-        # FR-001 clean -> nothing; FR-002 two MUST -> 1 SPLIT; NFR-001 buried 'when' -> 1 EARS
+        # Expect one SPLIT (FR-002), one EARS (NFR-001).
         assert labels.count('SPLIT') == 1, findings
         assert labels.count('EARS') == 1, findings
         assert any('PRD-FR-002' in f[3] for f in findings if f[0] == 'SPLIT'), findings
@@ -175,7 +174,7 @@ The system MUST respond within 200 ms when the cache is warm.
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=USAGE)
     parser.add_argument('--dir', default=DEFAULT_DIR, help='PRD directory to lint')
     parser.add_argument('--selftest', action='store_true')
     args = parser.parse_args()

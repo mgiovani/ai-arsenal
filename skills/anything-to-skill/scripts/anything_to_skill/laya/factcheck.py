@@ -12,7 +12,7 @@ from anything_to_skill.laya import client
 from anything_to_skill.laya.questions import ask_many
 from anything_to_skill.scan.quotes import is_connective
 
-WINDOW_CHARS = 1200  # ~300 tokens, so claim + passage fit Laya's 512-token context
+WINDOW_CHARS = 1200  # ~300 tokens: fits claim in 512 context
 TOP_CHUNKS = 3  # nearest chunks tried per unsourced sentence
 CHUNK_CHARS = 1000
 MAX_CHUNKS = 3000
@@ -33,7 +33,6 @@ class _Tally:
     agreed: int = 0
 
     def check(self, state: str, instructions: str, options: list[str]) -> int | None:
-        """0 (first option) or 1, or None when the two option orders disagree."""
         self.asked += 1
         picked = ask_many(state, {'q': (instructions, options)})['q']
         if picked is None:
@@ -43,7 +42,6 @@ class _Tally:
 
 
 def prose_lines(path: Path) -> list[tuple[int, str]]:
-    """(line number, text) for prose lines: no frontmatter, code fences or headings."""
     lines, fenced, front = [], False, False
     for n, raw in enumerate(path.read_text('utf-8').splitlines(), 1):
         line = raw.strip()
@@ -88,7 +86,7 @@ def _check_supports(
                 except (KeyError, OSError):
                     passage = None
                 if not claim or passage is None:
-                    continue  # a missing quote is scan.quotes' finding, not this check's
+                    continue  # scan.quotes reports missing quotes, not this
                 verdict = tally.check(
                     f'Claim: {claim}\nPassage: {passage}',
                     'Does the passage support the claim?',
@@ -178,7 +176,7 @@ def _check_attribution(
                 break
             verdicts.append(verdict)
         else:
-            # one wrong nearest neighbour must not condemn a sentence: every candidate must refuse
+            # one wrong neighbour must not condemn: all refuse
             if verdicts and all(v == 1 for v in verdicts):
                 findings.append(
                     Finding(
@@ -197,7 +195,7 @@ def _plan_files(ws: Workspace) -> list[dict]:
 
 
 def _plan_text(store: Store, plan_file: dict) -> str:
-    """The file's own text: a page split across plan files contributes only its slice."""
+    # split pages contribute only their own slice
     if parts := plan_file.get('parts'):
         return '\n'.join(
             store.read_markdown(int(p['unit']))[p['start'] : p['end']] for p in parts
@@ -279,11 +277,9 @@ def _record(ws: Workspace, laya_result: dict) -> None:
 
 
 def run(ws: Workspace) -> list[Finding]:
-    """Advisory support/attribution/routing checks; results also written to ws.verify_path.
-
-    Never edits authored content. The verify.json 'laya' key is merged, not overwritten.
-    """
+    # advisory only: never edits authored content
     try:
+        # verify.json 'laya' key is merged, not overwritten
         client.get_router()
     except client.LayaUnavailableError as exc:
         print(f'factcheck: skipped, {exc}', file=sys.stderr)

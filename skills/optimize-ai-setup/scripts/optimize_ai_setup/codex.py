@@ -1,5 +1,3 @@
-"""Codex CLI: config.toml-based checks plus its own session .jsonl format."""
-
 from __future__ import annotations
 
 import json
@@ -36,9 +34,7 @@ def detect_codex(home: Path, _project: Path) -> bool:
 
 
 def read_codex_config(home: Path) -> tuple[dict, bool]:
-    """Returns (config, ok). ok is False only when the file exists but could
-    not be parsed, so callers can report "config.toml unreadable" instead of
-    silently looking like zero servers/settings configured."""
+    # ok False: unreadable, not zero config.
     config_path = home / '.codex' / 'config.toml'
     if not config_path.is_file():
         return {}, True
@@ -68,8 +64,7 @@ def codex_session_paths(home: Path, days: int) -> WindowedFiles:
 
 
 def latest_codex_context_window(windowed: WindowedFiles) -> int | None:
-    # windowed.paths is sorted most-recent-first (select_in_window); within a
-    # file, the last token_count event holds that session's final window size.
+    # Newest first; last token_count is final.
     for path in windowed.paths:
         window = None
         for line in iter_filtered_lines(path, ('"token_count"',)):
@@ -241,11 +236,7 @@ def check_codex_effort(config: dict) -> tuple[list[Finding], dict[str, object]]:
 
 
 def codex_skills_budget_chars(windowed: WindowedFiles, config: dict) -> int:
-    """Codex's real skills-listing budget: skills.max_context_tokens from
-    config.toml if set, else 2% of the latest session's model_context_window,
-    else the illustrative 8,000-char fallback. Both token figures are
-    converted to chars with the collector's chars-per-token ratio, since the
-    finding compares against a char total."""
+    # Returns chars: the finding compares char totals.
     skills_config = config.get('skills')
     max_tokens = (
         skills_config.get('max_context_tokens')
@@ -261,8 +252,7 @@ def codex_skills_budget_chars(windowed: WindowedFiles, config: dict) -> int:
 
 
 def codex_disabled_skill_paths(config: dict) -> set[Path]:
-    # [[skills.config]] entries name a skill by its SKILL.md path or its
-    # folder; accept either form and resolve so ~ and relative bits match.
+    # Entries name SKILL.md path or folder.
     skills_config = config.get('skills')
     entries = skills_config.get('config') if isinstance(skills_config, dict) else None
     if not isinstance(entries, list):

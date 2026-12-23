@@ -2,26 +2,6 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""
-Quick validation script for agent skills.
-
-Validates a skill directory against the Agent Skills specification:
-- YAML frontmatter structure and required fields
-- Allowed frontmatter keys (rejects unknown keys)
-- Name format: kebab-case, ≤64 chars, no invalid hyphens
-- Description: 50-1024 chars, no angle brackets
-- SKILL.md line count warning (>500 lines)
-- Directory structure (only scripts/, references/, assets/ subdirs)
-- Internal reference integrity (referenced files exist)
-- evals/evals.json schema (if present)
-
-Usage:
-    uv run python skills/create-skill/scripts/quick_validate.py <skill_path>
-
-Exit codes:
-    0 - valid
-    1 - invalid (errors found)
-"""
 
 import json
 import re
@@ -30,7 +10,7 @@ from pathlib import Path
 
 EXPECTED_ARGS = 2
 
-# Keys allowed in SKILL.md frontmatter per the Agent Skills specification
+# Per the Agent Skills specification.
 ALLOWED_FRONTMATTER_KEYS = {
     'name',
     'description',
@@ -40,7 +20,7 @@ ALLOWED_FRONTMATTER_KEYS = {
     'compatibility',
     'disable-model-invocation',
     'argument-hint',
-    # Claude Code skill execution keys (used by the review-* skills)
+    # Claude Code execution keys (review-* skills).
     'context',
     'agent',
     'hooks',
@@ -56,11 +36,6 @@ WARN_LINE_COUNT = 500
 
 
 def validate_skill(skill_path: str | Path) -> tuple[bool, list[str], list[str]]:
-    """Validate a skill directory.
-
-    Returns:
-        Tuple of (is_valid, errors, warnings)
-    """
     skill_path = Path(skill_path)
     errors: list[str] = []
     warnings: list[str] = []
@@ -114,11 +89,6 @@ def validate_skill(skill_path: str | Path) -> tuple[bool, list[str], list[str]]:
 
 
 def _extract_frontmatter(content: str) -> tuple[str, str | None]:
-    """Extract YAML frontmatter from content.
-
-    Returns:
-        Tuple of (frontmatter_string, error_message_or_None)
-    """
     if not content.startswith('---'):
         return '', 'No YAML frontmatter found (file must start with ---)'
 
@@ -130,11 +100,6 @@ def _extract_frontmatter(content: str) -> tuple[str, str | None]:
 
 
 def _parse_yaml_frontmatter(frontmatter_str: str) -> tuple[dict, str | None]:
-    """Parse YAML frontmatter, handling multiline indicators.
-
-    Returns:
-        Tuple of (parsed_dict, error_message_or_None)
-    """
     try:
         import yaml  # noqa: PLC0415
 
@@ -152,10 +117,7 @@ def _parse_yaml_frontmatter(frontmatter_str: str) -> tuple[dict, str | None]:
 
 
 def _parse_yaml_simple(frontmatter_str: str) -> dict:
-    """Simple YAML key extraction fallback (no yaml module required).
-
-    Handles basic key: value and multiline block scalars (|, >, |-, >-).
-    """
+    # Fallback for when yaml isn't installed.
     result: dict = {}
     lines = frontmatter_str.split('\n')
     i = 0
@@ -181,7 +143,6 @@ def _parse_yaml_simple(frontmatter_str: str) -> dict:
 
 
 def _validate_frontmatter(frontmatter: dict) -> list[str]:
-    """Validate all frontmatter fields. Returns list of error messages."""
     errors: list[str] = []
 
     # Required fields
@@ -211,7 +172,6 @@ def _validate_frontmatter(frontmatter: dict) -> list[str]:
 
 
 def _validate_name(name: str) -> list[str]:
-    """Validate skill name format."""
     errors: list[str] = []
     name = name.strip()
 
@@ -233,7 +193,6 @@ def _validate_name(name: str) -> list[str]:
 
 
 def _validate_description(description: str) -> list[str]:
-    """Validate description format."""
     errors: list[str] = []
 
     if len(description) < MIN_DESCRIPTION_LENGTH:
@@ -253,7 +212,6 @@ def _validate_description(description: str) -> list[str]:
 
 
 def _validate_directory_structure(skill_path: Path) -> list[str]:
-    """Validate that only allowed subdirectories exist."""
     errors: list[str] = []
 
     for item in skill_path.iterdir():
@@ -271,11 +229,9 @@ def _validate_directory_structure(skill_path: Path) -> list[str]:
 
 
 def _validate_internal_references(skill_path: Path, content: str) -> list[str]:
-    """Check that files referenced in SKILL.md actually exist."""
     errors: list[str] = []
 
-    # Find references to bundled files (e.g., references/foo.md, scripts/bar.py)
-    # Must not end on '.', or a sentence-final period lands in the captured path.
+    # No trailing '.': that's sentence punctuation.
     ref_pattern = re.compile(r'(?:references|scripts|assets)/[\w\-./]*[\w/]')
     referenced = ref_pattern.findall(content)
 
@@ -290,7 +246,6 @@ def _validate_internal_references(skill_path: Path, content: str) -> list[str]:
 
 
 def _validate_evals_schema(evals_file: Path) -> list[str]:
-    """Validate evals/evals.json structure."""
     errors: list[str] = []
 
     try:

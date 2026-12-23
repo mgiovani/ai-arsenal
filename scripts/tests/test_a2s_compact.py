@@ -1,5 +1,3 @@
-"""Unit tests for the anything-to-skill compaction phase: brief, verify, apply and revert."""
-
 # ruff: noqa: E501, PLR2004, SLF001, ARG005
 
 import json

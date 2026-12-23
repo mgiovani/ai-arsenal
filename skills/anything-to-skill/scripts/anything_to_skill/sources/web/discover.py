@@ -36,29 +36,23 @@ SITEMAP_RANK_KEY = 'web.sitemap_rank'
 RANKED_BY_KEY = 'web.ranked_by'
 LAYA_SHORTLIST = 100
 RANK_N = 10
-# Rank fusion 1/(RRF_K + rules rank) + LAYA_WEIGHT/(RRF_K + laya rank) inside the rules
-# shortlist: Laya breaks the many rules ties and nudges, but a page has to be ranked twice
-# as far by Laya as by rules to move, so it cannot outweigh them. On the 1148 postgres docs
-# URLs the top 10 keeps 8 of the rules' 10; adding Laya's score (centred) at the same weight
-# kept 4.
+# Laya only nudges and breaks rules ties
 RRF_K = 10
+# equal Laya weight wrecked the rules top-10
 LAYA_WEIGHT = 0.5
-# Link-graph boost (see boost_linked). A link carries LINK_BASE of its page's relevance even
-# with no goal term in its anchor ("Using EXPLAIN" from performance-tips), the rest when the
-# anchor names one. Replaying the postgres docs crawl (rules ranking, real page links, 40 to
-# 200 fetches over two seeds), power 3 and power 1 fetch the same share of relevant pages, but
-# power 3 fetches using-explain 13th instead of 75th. A page linking more than
-# FULL_SHARE_LINKS pending pages (a "see also" list) gives each of them proportionally less.
+# anchors lacking goal terms still partly count
 LINK_BASE = 0.85
 MAX_BOOST = 0.97
+# power 3 reaches key pages far sooner
 BOOST_POWER = 3
+# "see also" lists dilute each link's share
 FULL_SHARE_LINKS = 10
 MAX_ANCHORS = 3
 ANCHOR_CHARS = 80
-# Nav-bar anchors say nothing about the target; a link that has only these is no evidence.
+# nav-bar anchors are no evidence about targets
 _NAV_ANCHORS = frozenset(['next', 'prev', 'previous', 'up', 'home', 'top', 'current'])
-AFFINITY_WEIGHT = 0.05  # a tie-break between equally on-goal pages, never a match signal
-# Path segments that are language codes on doc sites (a set, so "go" or "db" stay pages).
+AFFINITY_WEIGHT = 0.05  # tie-break only, never a match signal
+# a set, so "go" or "db" stay pages
 _LANGS = frozenset(
     [
         'ar',
@@ -110,17 +104,15 @@ _SOFT = (FetchError, RobotsDisallowedError, SSRFError, HostBlockedError)
 
 
 def normalize(url: str, base: str = '') -> str:
-    """Absolute, fragment-free, lowercase-host form; '' for a URL urllib cannot parse (a
-    malformed bracketed host in a third-party sitemap, say), which callers drop."""
     try:
         parts = urlsplit(urldefrag(urljoin(base, url.strip()))[0])
     except ValueError:
+        # malformed third-party URL: callers drop it
         return ''
     return parts._replace(netloc=parts.netloc.lower()).geturl()
 
 
 def normalize_scope(seed_uri: str, scope: str | None) -> str:
-    """A path prefix. Default: the seed's directory, or the whole site for a bare origin."""
     if scope:
         path = urlsplit(scope).path if '://' in scope else scope
         return path if path.startswith('/') else f'/{path}'
@@ -141,7 +133,6 @@ def in_scope(url: str, host: str, scope: str) -> bool:
 
 
 def locale_of(url: str) -> str | None:
-    """The language code among a URL's first two path segments ('de', 'pt-br'), if any."""
     for seg in urlsplit(url).path.strip('/').lower().split('/')[:2]:
         if (m := _LOCALE.fullmatch(seg)) and m.group(1) in _LANGS:
             return seg.replace('_', '-')
@@ -153,12 +144,11 @@ def _language(locale: str | None) -> str:
 
 
 def same_locale(url: str, seed_uri: str) -> bool:
-    """A URL without a locale segment counts as English, so an /en/ page matches it."""
+    # no locale segment counts as English
     return _language(locale_of(url)) == _language(locale_of(seed_uri))
 
 
 def parse_alternate_langs(xml: str) -> dict[str, str]:
-    """href -> hreflang of every xhtml:link alternate in a sitemap (x-default excluded)."""
     try:
         root = SafeET.fromstring(xml)
     except (SafeET.ParseError, ValueError):
@@ -173,7 +163,6 @@ def parse_alternate_langs(xml: str) -> dict[str, str]:
 
 
 def parse_llms(text: str, base: str) -> list[tuple[str, str]]:
-    """(url, group heading) for each markdown link in an llms.txt, in file order."""
     out, group = [], ''
     for line in text.splitlines():
         if m := _GROUP.match(line):
@@ -185,7 +174,6 @@ def parse_llms(text: str, base: str) -> list[tuple[str, str]]:
 
 
 def parse_sitemap(xml: str) -> tuple[list[str], list[str]]:
-    """(page urls, child sitemap urls); a sitemapindex yields only children."""
     try:
         root = SafeET.fromstring(xml)
     except (SafeET.ParseError, ValueError):
@@ -201,7 +189,6 @@ def parse_sitemap(xml: str) -> tuple[list[str], list[str]]:
 
 
 def crawl_scope(store: Store, uri: str) -> tuple[str, str] | None:
-    """(scope prefix, discovery mode) of the seed crawl this uri belongs to."""
     parts = urlsplit(uri)
     site = f'{parts.scheme}://{parts.netloc.lower()}'
     for origin, scope, mode in store.get_meta(SCOPES_KEY, []):
@@ -218,11 +205,7 @@ def _record_scope(ctx: Ctx, origin: str, scope: str, mode: str) -> None:
 
 
 def _retype_seed(ctx: Ctx, seed_uri: str) -> None:
-    """The seed URL is itself a page: turn its seed unit into a pending page unit.
-
-    Units are unique by uri, so a separate page unit for the same URL would collide
-    with the seed (and swallow it if a sitemap lists the same URL).
-    """
+    # units unique by uri: retype the seed
     store = ctx.store
     unit = store.get_by_uri(seed_uri)
     if unit is None:
@@ -258,9 +241,7 @@ async def _fetch_llms(net: Net, origin: str) -> list[tuple[str, str]]:
 
 
 async def _sitemap_urls(net: Net, origin: str) -> tuple[list[str], dict[str, str]]:
-    """(page urls, href -> hreflang of the sitemaps' language alternates), fetched once per
-    origin: a seed list of many pages on one host would otherwise re-walk the sitemap tree
-    for every seed."""
+    # cached: many seeds share one origin
     if ('sitemap', origin) not in net.origin_lists:
         net.origin_lists['sitemap', origin] = await _fetch_sitemaps(net, origin)
     return net.origin_lists['sitemap', origin]
@@ -288,13 +269,11 @@ async def _fetch_sitemaps(net: Net, origin: str) -> tuple[list[str], dict[str, s
 
 
 def _rank_priorities(n: int, base: float = 0.0) -> list[float]:
-    """Priority by rank alone, so equal ranks of different seeds tie and the claim order
-    round-robins between them instead of letting one seed's scores swamp the others."""
+    # rank-only priority: seeds round-robin, none swamps
     return [round(base + PRIORITY_SCALE * (1 - i / MAX_URLS), 4) for i in range(n)]
 
 
 def _seed_affinity(seed_uri: str, url: str, scope: str) -> float:
-    """0..1 closeness of a page to the seed page: shared name tokens and shared sub-directory."""
     seed_path, path = urlsplit(seed_uri).path, urlsplit(url).path
 
     def tokens(p: str) -> set[str]:
@@ -313,16 +292,12 @@ def _seed_affinity(seed_uri: str, url: str, scope: str) -> float:
 
 
 def unit_link(unit: Unit) -> Link:
-    """A pending page as the scorers see it: its URL plus the anchors pages linked it with."""
     return Link(unit.uri, ' / '.join(unit.hint.get('anchors', [])))
 
 
 def _rank_sitemap(
     ctx: Ctx, links: list[Link], seed_uri: str, scope: str, brain: str
 ) -> list[str]:
-    """Sitemap urls best first: goal keywords and closeness to the seed page, plus Laya
-    re-ordering the rules shortlist with --brain laya. Logs how the two rankings compare
-    (overlap only: nothing here knows which pages are truly relevant) in the workspace meta."""
     urls = [link.url for link in links]
     rules = RulesScorer(ctx.goal, scope).score(ctx.goal, '', '', links)
     blended = [
@@ -345,6 +320,7 @@ def _rank_sitemap(
         key=lambda p: (-(1 / (RRF_K + p) + LAYA_WEIGHT / (RRF_K + laya_rank[p])), p),
     )
     by_laya = [urls[order[p]] for p in fused] + by_rules[len(short) :]
+    # overlap only: true relevance is unknown
     ctx.store.set_meta(
         SITEMAP_RANK_KEY,
         {
@@ -367,17 +343,12 @@ def _record_ranked_by(ctx: Ctx, seed_uri: str, brain: str) -> None:
 
 
 def rerank_pending(ctx: Ctx, brain: str) -> int:
-    """Re-rank each seed's still-pending sitemap pages with `brain` when they were ranked by
-    the cheaper rules (discover-only ran without Laya). Returns the number of seeds re-ranked.
-
-    Priorities restart at the top rank of the pending set, like a fresh discovery, so seeds
-    keep round-robining. Pages already fetched are left alone.
-    """
+    # top priorities again, so seeds keep round-robining
     if brain != 'laya':
         return 0
     store = ctx.store
     ranked_by = {
-        # workspaces discovered before ranked_by existed: every sitemap seed was ranked by rules
+        # old workspaces lack ranked_by: rules ranked
         **{
             i['input']: 'rules'
             for i in store.get_meta('inputs', [])
@@ -411,7 +382,7 @@ def rerank_pending(ctx: Ctx, brain: str) -> int:
 
 
 def _add_ranked(ctx: Ctx, items: list[tuple[str, dict]], *, base: float = 0.0) -> int:
-    """Add (url, hint) units in the given order, which becomes their priority (per seed)."""
+    # list order becomes per-seed priority
     items = list({url: (url, hint) for url, hint in items}.values())[:MAX_URLS]
     added = 0
     for (url, hint), prio in zip(items, _rank_priorities(len(items), base), strict=True):
@@ -423,8 +394,6 @@ def _add_ranked(ctx: Ctx, items: list[tuple[str, dict]], *, base: float = 0.0) -
 def _drop_other_locales(
     ctx: Ctx, seed_uri: str, urls: list[str], alternates: dict[str, str]
 ) -> list[str]:
-    """Keep the seed's language: no other locale path segment, no hreflang alternate of another
-    language. The skipped count is recorded per seed."""
     seed_lang = _language(locale_of(seed_uri))
     kept = [
         u
@@ -442,12 +411,6 @@ def _drop_other_locales(
 async def discover(
     ctx: Ctx, seed_uri: str, scope: str | None, net: Net, brain: str = 'rules'
 ) -> int:
-    """Expand a seed into pending page units (llms.txt, sitemap, then BFS); return count added.
-
-    The first source that yields in-scope URLs wins. With none, the crawl falls back to
-    BFS: only the seed page is queued here and run() feeds the frontier from each
-    fetched page's links. Raises SSRFError when the seed itself is not fetchable.
-    """
     await net.check(seed_uri)
     parts = urlsplit(seed_uri)
     host = parts.netloc.lower()
@@ -482,6 +445,7 @@ async def discover(
         _record_scope(ctx, origin, scope, 'sitemap')
         _retype_seed(ctx, seed_uri)
         return added
+    # BFS: queue only seed; run() follows links
     _record_scope(ctx, origin, scope, 'bfs')
     _retype_seed(ctx, seed_uri)
     return 0
@@ -499,7 +463,6 @@ def follow_links(
     max_depth: int,
     max_queue: int,
 ) -> int:
-    """BFS step: queue a page's unseen in-scope links, best-scored first in the frontier."""
     if depth >= max_depth:
         return 0
     store = ctx.store
@@ -538,17 +501,7 @@ def _anchor(text: str) -> str:
 def boost_linked(
     ctx: Ctx, page: Unit, page_title: str, links: list[Link], scope: str
 ) -> int:
-    """Promote the pending listed pages (sitemap or llms.txt) that a fetched page links to,
-    and remember the anchor texts on them for the scorers. Returns how many were linked.
-
-    Sitemap ranking sees only URLs, so a page like using-explain (linked from
-    performance-tips, no goal word in its URL) starts hundreds of places down. Evidence is
-    the linking page's relevance (share of the goal's terms in its title and URL, relative to
-    the best page in the list, squared so a mediocre parent counts little), spread over its
-    links, times the link's own (LINK_BASE plus the share its anchor and URL carry). Evidence
-    accumulates per page and shrinks its place in its own seed's list to a power of what is
-    left. The list's priorities are only permuted, so seeds keep their fair share of the crawl.
-    """
+    # URL-only ranking buries linked pages; boost them
     store = ctx.store
     host = urlsplit(page.uri).netloc.lower()
     group = sorted(
@@ -582,6 +535,7 @@ def boost_linked(
     for i in linked:
         u = group[i]
         before = u.hint.get('boost', 0.0)
+        # squared: a mediocre parent counts little
         evidence = (
             share
             * (hits[0] / top) ** 2
@@ -590,6 +544,7 @@ def boost_linked(
         after = max(before, min(MAX_BOOST, 1 - (1 - before) * (1 - evidence)))
         place[i] = (i + 1) * ((1 - after) / (1 - before)) ** BOOST_POWER
         store.set_hint(u.id, {**u.hint, 'anchors': names[i], 'boost': round(after, 4)})
+    # only permute priorities: seeds keep fair share
     moved = sorted(range(len(group)), key=lambda i: (place[i], i))
     for i, priority_ in zip(moved, (u.priority for u in group), strict=True):
         if group[i].priority != priority_:

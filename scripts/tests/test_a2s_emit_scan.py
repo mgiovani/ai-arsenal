@@ -1,5 +1,3 @@
-"""Unit tests for anything-to-skill emit and scan: grounding, layout, links, verify."""
-
 # ruff: noqa: E501, PLR2004, S608, SLF001, ARG005, PTH115, PTH117, PTH118
 
 import argparse

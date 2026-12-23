@@ -48,8 +48,7 @@ def add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def skill_name(ws: Workspace, meta_name: str | None) -> str:
-    """plan --skill-name (what the approve-tree gate showed), else init --name, else the
-    workspace slug; emit and verify must resolve the same directory."""
+    # emit and verify must resolve same directory
     plan_name = None
     if ws.plan_path.exists():
         plan_name = json.loads(ws.plan_path.read_text('utf-8')).get('skill_name')
@@ -57,7 +56,7 @@ def skill_name(ws: Workspace, meta_name: str | None) -> str:
 
 
 def _frontmatter_description(text: str) -> tuple[str | None, str]:
-    """Split an authored SKILL.md into (description or None, body); other keys are dropped."""
+    # other frontmatter keys are dropped
     m = re.match(r'^---\n(.*?)\n---\n?', text, re.DOTALL)
     if not m:
         return None, text
@@ -96,7 +95,7 @@ def _ref_path(entry: dict[str, Any]) -> str:
 def _file_body(
     entry: dict[str, Any], units: dict[int, Unit], texts: dict[int, str]
 ) -> str:
-    """One reference file, rendered from the plan's slices so split pages stay split."""
+    # plan slices keep split pages split
     ids = [i for i in _unit_ids(entry) if i in units]
     first = units[ids[0]]
     parts = entry.get('parts') or [
@@ -120,7 +119,6 @@ _FRAME_NAME = re.compile(r'(.+)-(\d+)\.png$')
 
 
 def _frame_target(name: str, slugs: dict[str, str]) -> str:
-    """Ingest names a frame `<video-id>-<seconds>.png`; the skill files it as `<video-slug>/<mm-ss>.png`."""
     m = _FRAME_NAME.match(name)
     if not m or m.group(1) not in slugs:
         return name
@@ -129,7 +127,6 @@ def _frame_target(name: str, slugs: dict[str, str]) -> str:
 
 
 def _frame_slugs(plan: dict[str, Any], units: dict[int, Unit]) -> dict[str, str]:
-    """Video id to the plan's short video name, for every planned video that has an id."""
     return {
         str(units[int(uid)].meta['video_id']): slug
         for uid, slug in plan.get('videos', {}).items()
@@ -138,8 +135,7 @@ def _frame_slugs(plan: dict[str, Any], units: dict[int, Unit]) -> dict[str, str]
 
 
 def _relink_frames(text: str, rel: str, slugs: dict[str, str]) -> str:
-    """Frame links are written skill-root-relative under ingest's names; point them at the renamed
-    frames, relative to the file's folder."""
+    # ingest writes root-relative links under old names
     prefix = os.path.relpath('assets/frames', str(Path(rel).parent))
     return _FRAME.sub(lambda m: f']({prefix}/{_frame_target(m.group(1), slugs)})', text)
 
@@ -189,7 +185,6 @@ def _default_description(topic: str, plan: dict[str, Any], count: int) -> str:
 
 
 def _stage_scores(row: dict[str, Any]) -> str:
-    """' (title 0.9, description 0.8, transcript 0.7)' once a video was read past its title."""
     stages = [
         f'{label} {row[key]}'
         for label, key in (
@@ -229,10 +224,7 @@ def _funnel_line(rec: dict[str, Any]) -> str:
 def ranking_lines(
     ranking: dict[str, Any], dropped: frozenset[str] = frozenset()
 ) -> list[str]:
-    """Why each channel or playlist kept the videos it did (Laya blended with keywords).
-
-    `dropped` holds the video ids the user cut afterwards: they were chosen, but are not in the skill.
-    """
+    # `dropped`: chosen, but user cut them later
     lines: list[str] = []
     for seed, rec in ranking.items():
         kept = sum(r.get('id') not in dropped for r in rec['chosen'])
@@ -262,7 +254,7 @@ def _sources_md(
     files_by_unit: dict[int, list[str]],
     everything: dict[int, Unit] | None = None,
 ) -> str:
-    """`everything` (every non-seed unit) labels dropped pages that were never fetched."""
+    # all units label never-fetched dropped pages
     everything = everything or units
     dropped_videos = frozenset(
         str(everything[d['id']].meta.get('video_id'))
@@ -360,7 +352,6 @@ def _eval_files(name: str, topic: str, plan: dict[str, Any]) -> tuple[str, str]:
 
 
 def _read_authored(ws: Workspace) -> dict[str, str]:
-    """Authored files keyed by their path inside the emitted skill."""
     out: dict[str, str] = {}
     root = ws.authored_dir
     if (root / 'SKILL.md').exists():
@@ -514,7 +505,6 @@ def _build(
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py emit`: stage the skill from plan.json + authored/, then move it into place."""
     if not ws.plan_path.exists():
         print('emit: no plan.json; run `a2s.py plan` first', file=sys.stderr)
         return 2
@@ -593,6 +583,6 @@ def run(ws: Workspace, args: argparse.Namespace) -> int:
             )
         except FileExistsError as exc:
             print(f'emit: {exc}', file=sys.stderr)
-            code = 1  # the skill is emitted, but the requested link was refused
+            code = 1  # skill emitted, but the link was refused
     print(json.dumps(result))
     return code

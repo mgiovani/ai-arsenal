@@ -56,17 +56,15 @@ CREATE TABLE IF NOT EXISTS throttle_event (
 
 
 def backoff(attempts: int) -> float:
-    """Seconds to wait after the given number of failed attempts (exponential, capped)."""
     return min(BACKOFF_CAP_S, BACKOFF_BASE_S * 2 ** max(0, attempts - 1))
 
 
 class Store:
-    """SQLite-backed unit queue. One process writes; a lock serialises its threads."""
-
     def __init__(self, root: Path) -> None:
         self.root = Path(root)
         self.md_dir = self.root / 'md'
         self.md_dir.mkdir(parents=True, exist_ok=True)
+        # one writer process; lock serialises threads
         self._lock = threading.RLock()
         self._db = sqlite3.connect(
             self.root / 'state.db', isolation_level=None, check_same_thread=False
@@ -102,7 +100,7 @@ class Store:
         return json.loads(rows[0]['v']) if rows else default
 
     def user_drops(self) -> set[int]:
-        """Unit ids dropped with `a2s drop`; the plan never keeps them, so nothing fetches them."""
+        # the plan never keeps these; never fetch
         return {int(k) for k in self.get_meta(USER_DROPS_KEY, {})}
 
     def all_meta(self) -> dict[str, Any]:
@@ -119,7 +117,6 @@ class Store:
         hint: dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
     ) -> int:
-        """Insert a pending unit, or return the existing unit's id when uri is known."""
         rows = self._run(
             'INSERT INTO unit(source, uri, kind, parent, depth, priority, hint, meta, updated) '
             'VALUES (:source, :uri, :kind, :parent, :depth, :priority, :hint, :meta, :now) '
@@ -171,12 +168,8 @@ class Store:
         limit: int = 1,
         now: float | None = None,
     ) -> list[Unit]:
-        """Atomically lease up to limit due units, best priority first.
-
-        The lease pushes next_at out by LEASE_S, so a crashed run's claims become
-        claimable again on their own and nothing needs a separate in-progress status.
-        """
         now = time.time() if now is None else now
+        # expiring lease frees crashed runs' claims
         rows = self._run(
             'UPDATE unit SET attempts = attempts + 1, next_at = :lease, updated = :now '
             'WHERE id IN (SELECT id FROM unit WHERE status = :status AND next_at <= :now '
@@ -199,7 +192,7 @@ class Store:
     def next_due(
         self, source: str | None = None, status: str = 'pending'
     ) -> float | None:
-        """Earliest next_at among not-yet-final units, so a runner can sleep instead of exit."""
+        # lets a runner sleep instead of exit
         rows = self._run(
             'SELECT MIN(next_at) AS t FROM unit WHERE status = :status '
             'AND (:source IS NULL OR source = :source) '
@@ -222,12 +215,8 @@ class Store:
         etag: str | None = None,
         last_modified: str | None = None,
     ) -> Unit:
-        """Single persistence point for content: sanitize, count, hash, write md, mark done.
-
-        hint and meta merge into what the unit already carries; title, etag and
-        last_modified keep their old value when not given.
-        """
         current = self.get(unit_id)
+        # sole content write path, so sanitize here
         text = strip_invisible(markdown)
         rel = f'md/{unit_id}.md'
         target = self.root / rel
@@ -255,7 +244,7 @@ class Store:
         return self.get(unit_id)
 
     def not_modified(self, unit_id: int) -> None:
-        """A 304: the stored markdown is still current, so the unit is done again."""
+        # 304: stored markdown is still current
         self._run(
             "UPDATE unit SET status = 'done', error = NULL, updated = ? WHERE id = ?",
             (time.time(), unit_id),
@@ -268,12 +257,8 @@ class Store:
         max_attempts: int = MAX_ATTEMPTS,
         now: float | None = None,
     ) -> str:
-        """Record a failed attempt: retry with backoff, or give up as 'failed'.
-
-        The unit keeps its current status while retrying (so a needs_asr unit stays
-        needs_asr); claim() already counted this attempt.
-        """
         now = time.time() if now is None else now
+        # claim() already counted this attempt
         attempts = self.get(unit_id).attempts
         if attempts >= max_attempts:
             self._run(
@@ -282,13 +267,13 @@ class Store:
             )
             return 'failed'
         self._run(
+            # status unchanged, so needs_asr stays needs_asr
             'UPDATE unit SET error = ?, next_at = ?, updated = ? WHERE id = ?',
             (error, now + backoff(attempts), now, unit_id),
         )
         return self.get(unit_id).status
 
     def mark(self, unit_id: int, status: str, error: str | None = None) -> None:
-        """Move a unit to a non-retrying status and reset its retry budget."""
         if status not in STATUSES:
             raise ValueError(f'unknown status: {status}')
         self._run(
@@ -298,7 +283,6 @@ class Store:
         )
 
     def requeue(self, *statuses: str) -> int:
-        """Put units in the given statuses back to pending with a fresh retry budget."""
         marks = ','.join('?' * len(statuses))
         rows = self._run(
             f"UPDATE unit SET status = 'pending', attempts = 0, next_at = 0 "  # noqa: S608
@@ -322,7 +306,7 @@ class Store:
         return (self.root / f'md/{unit_id}.md').read_text(encoding='utf-8')
 
     def counts(self) -> dict[str, dict[str, int]]:
-        """source -> status -> number of units."""
+        # source -> status -> unit count
         out: dict[str, dict[str, int]] = {}
         for r in self._run(
             'SELECT source, status, COUNT(*) AS n FROM unit GROUP BY 1, 2'
@@ -365,7 +349,6 @@ class Store:
         )
 
     def throttle_counts(self) -> dict[str, dict[str, int]]:
-        """Event totals per host over the whole log, not just the recent tail."""
         counts: dict[str, dict[str, int]] = {}
         for r in self._run(
             'SELECT host, event, COUNT(*) AS n FROM throttle_event GROUP BY host, event'

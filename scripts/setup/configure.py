@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Selective installation wizard for Claude Code Arsenal.
-
-Allows users to interactively choose which components to symlink
-to their ~/.claude directory, without modifying settings.json.
-"""
+# Only symlinks; never modifies settings.json.
 
 import sys
 from collections import defaultdict
@@ -24,6 +20,8 @@ from scripts.setup.install import (
     SymlinkManager,
 )
 
+USAGE = """Configure Claude Code Arsenal with selective component installation."""
+
 console = Console()
 
 # Constants
@@ -31,20 +29,13 @@ MAX_PREVIEW_ITEMS = 3  # Max items to show in component preview
 
 
 def get_repo_root() -> Path:
-    """Get the repository root directory."""
-    # This script is in scripts/setup/, so go up 2 levels
     return Path(__file__).parent.parent.parent
 
 
 def organize_by_category(
     items: list[InstallationItem],
 ) -> dict[str, dict[str, list[InstallationItem]]]:
-    """Organize installation items by category and subcategory.
-
-    Returns:
-        Dict structure: {category: {subcategory: [items]}}
-        Example: {'skills': {'docs-adr': [item1, item2], 'git-commit': [item3]}}
-    """
+    # category -> subcategory -> items
     organized: dict[str, dict[str, list[InstallationItem]]] = defaultdict(
         lambda: defaultdict(list)
     )
@@ -65,7 +56,6 @@ def organize_by_category(
 def display_component_tree(
     organized: dict[str, dict[str, list[InstallationItem]]],
 ) -> None:
-    """Display available components in a tree structure."""
     table = Table(title='CC-Arsenal Components')
     table.add_column('Category', style='cyan', no_wrap=True)
     table.add_column('Component', style='green')
@@ -94,7 +84,6 @@ def display_component_tree(
 def select_components(
     organized: dict[str, dict[str, list[InstallationItem]]],
 ) -> list[InstallationItem]:
-    """Interactively select which components to install."""
     selected: list[InstallationItem] = []
 
     console.print('\n🔧 [bold]Select Components to Install[/bold]')
@@ -129,7 +118,6 @@ def select_components(
 
 
 def preview_installation(selected: list[InstallationItem]) -> None:
-    """Show what will be installed."""
     console.print('\n📋 [bold]Installation Preview[/bold]')
 
     # Group by category
@@ -145,14 +133,13 @@ def preview_installation(selected: list[InstallationItem]) -> None:
             console.print(f'  {status} {item.name}')
 
 
-@click.command()
+@click.command(help=USAGE)
 @click.option(
     '--dry-run',
     is_flag=True,
     help='Preview selection without creating symlinks',
 )
 def main(dry_run: bool) -> None:
-    """Configure Claude Code Arsenal with selective component installation."""
     title = '⚙️  [bold blue]Claude Code Arsenal - Selective Installation[/bold blue]'
     console.print(title)
     console.print(

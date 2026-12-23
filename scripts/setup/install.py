@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Professional installation script for Claude template repository.
-
-This module provides a robust installation system that creates individual file symlinks
-from ~/.claude to the template repository, with conflict detection, backup functionality,
-and selective installation capabilities.
-"""
 
 import logging
 import shutil
@@ -23,6 +17,20 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
+USAGE = """Install Claude template configuration via individual file symlinks.
+
+This command safely installs skills by creating
+individual symlinks for each file. It detects conflicts, offers resolution
+options, and maintains backups to ensure no data is lost.
+
+Args:
+    backup: Whether to backup existing files
+    conflict_resolution: How to handle conflicts (skip/backup/overwrite/interactive)
+    force: Skip confirmation prompts
+    verbose: Enable detailed logging
+    dry_run: Preview installation without making changes
+"""
+
 # Configure rich console and logging
 console = Console()
 logging.basicConfig(
@@ -35,7 +43,6 @@ logger = logging.getLogger(__name__)
 
 
 def check_uv_installation() -> None:
-    """Check if UV is installed and available."""
     try:
         subprocess.run(
             ['/usr/bin/env', 'uv', '--version'], capture_output=True, check=True
@@ -53,8 +60,6 @@ def check_uv_installation() -> None:
 
 
 class ConflictResolution(str, Enum):
-    """Strategies for handling file conflicts."""
-
     SKIP = 'skip'
     BACKUP = 'backup'
     OVERWRITE = 'overwrite'
@@ -62,8 +67,6 @@ class ConflictResolution(str, Enum):
 
 
 class InstallationItem(BaseModel):
-    """Represents a single file to be installed."""
-
     source_path: Path
     target_path: Path
     category: str
@@ -72,13 +75,11 @@ class InstallationItem(BaseModel):
     existing_is_symlink: bool = False
 
     def __hash__(self) -> int:
-        """Make InstallationItem hashable for use as dict keys."""
         return hash(
             (str(self.source_path), str(self.target_path), self.category, self.name)
         )
 
     def __eq__(self, other: object) -> bool:
-        """Define equality for InstallationItem."""
         if not isinstance(other, InstallationItem):
             return False
         return (
@@ -90,8 +91,6 @@ class InstallationItem(BaseModel):
 
 
 class InstallationConfig(BaseModel):
-    """Configuration model for installation parameters."""
-
     claude_dir: Path = Field(default_factory=lambda: Path.home() / '.claude')
     repo_root: Path = Field(...)
     backup_enabled: bool = Field(default=True)
@@ -104,7 +103,6 @@ class InstallationConfig(BaseModel):
     @field_validator('repo_root')
     @classmethod
     def validate_repo_root(cls, v: Path) -> Path:
-        """Validate that repo_root exists and contains required directories."""
         if not v.exists():
             msg = f'Repository root does not exist: {v}'
             raise ValueError(msg)
@@ -113,19 +111,14 @@ class InstallationConfig(BaseModel):
     @field_validator('claude_dir')
     @classmethod
     def validate_claude_dir(cls, v: Path) -> Path:
-        """Ensure claude_dir is absolute path."""
         return v.expanduser().resolve()
 
 
 class FileDiscovery:
-    """Discovers and catalogs all installable files."""
-
     def __init__(self, config: InstallationConfig) -> None:
-        """Initialize file discovery with configuration."""
         self.config = config
 
     def discover_installable_files(self) -> list[InstallationItem]:
-        """Discover all files that can be installed."""
         items = []
 
         for directory in self.config.required_dirs:
@@ -158,16 +151,12 @@ class FileDiscovery:
 
 
 class ConflictManager:
-    """Manages file conflicts and resolution strategies."""
-
     def __init__(self, config: InstallationConfig) -> None:
-        """Initialize conflict manager."""
         self.config = config
 
     def analyze_conflicts(
         self, items: list[InstallationItem]
     ) -> dict[str, list[InstallationItem]]:
-        """Analyze and categorize conflicts."""
         conflicts: dict[str, list[InstallationItem]] = {
             'new_files': [],
             'existing_files': [],
@@ -187,7 +176,6 @@ class ConflictManager:
     def display_conflict_summary(
         self, conflicts: dict[str, list[InstallationItem]]
     ) -> None:
-        """Display a summary of conflicts to the user."""
         table = Table(title='Installation Analysis')
         table.add_column('Status', style='bold')
         table.add_column('Count', justify='right')
@@ -218,7 +206,6 @@ class ConflictManager:
     def resolve_conflicts_interactive(
         self, conflicted_items: list[InstallationItem]
     ) -> dict[InstallationItem, ConflictResolution]:
-        """Resolve conflicts through interactive user prompts."""
         resolutions: dict[InstallationItem, ConflictResolution] = {}
 
         if not conflicted_items:
@@ -252,14 +239,10 @@ class ConflictManager:
 
 
 class BackupManager:
-    """Manages backup operations for existing files."""
-
     def __init__(self, config: InstallationConfig) -> None:
-        """Initialize backup manager."""
         self.config = config
 
     def create_backup(self, file_path: Path) -> Path | None:
-        """Create a timestamped backup of an existing file."""
         if not file_path.exists():
             return None
 
@@ -276,10 +259,7 @@ class BackupManager:
 
 
 class SymlinkManager:
-    """Manages individual file symlink operations."""
-
     def __init__(self, config: InstallationConfig) -> None:
-        """Initialize symlink manager."""
         self.config = config
         self._created_links: list[Path] = []
         self._backups_created: list[tuple[Path, Path]] = []
@@ -289,7 +269,6 @@ class SymlinkManager:
         items: list[InstallationItem],
         resolutions: dict[InstallationItem, ConflictResolution],
     ) -> None:
-        """Install files according to conflict resolutions."""
         backup_manager = BackupManager(self.config)
 
         # Filter items to actually install
@@ -330,7 +309,6 @@ class SymlinkManager:
         resolutions: dict[InstallationItem, ConflictResolution],
         backup_manager: BackupManager,
     ) -> None:
-        """Install a single file with appropriate conflict handling."""
         # Ensure target directory exists
         item.target_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -358,7 +336,6 @@ class SymlinkManager:
             raise RuntimeError(msg) from e
 
     def _rollback_installation(self) -> None:
-        """Rollback installation by removing created symlinks and restoring backups."""
         # Remove created symlinks
         for link_path in reversed(self._created_links):
             try:
@@ -379,11 +356,10 @@ class SymlinkManager:
 
 
 def get_repo_root() -> Path:
-    """Discover repository root from script location."""
     return Path(__file__).parent.parent.parent.resolve()
 
 
-@click.command()
+@click.command(help=USAGE)
 @click.option(
     '--backup/--no-backup',
     default=True,
@@ -413,19 +389,6 @@ def get_repo_root() -> Path:
 def main(
     backup: bool, conflict_resolution: str, force: bool, verbose: bool, dry_run: bool
 ) -> None:
-    """Install Claude template configuration via individual file symlinks.
-
-    This command safely installs skills by creating
-    individual symlinks for each file. It detects conflicts, offers resolution
-    options, and maintains backups to ensure no data is lost.
-
-    Args:
-        backup: Whether to backup existing files
-        conflict_resolution: How to handle conflicts (skip/backup/overwrite/interactive)
-        force: Skip confirmation prompts
-        verbose: Enable detailed logging
-        dry_run: Preview installation without making changes
-    """
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 

@@ -1,5 +1,4 @@
-"""Generic, safety-first file/JSON/window-selection utilities shared by every
-collector: every path read anywhere in this package passes through here."""
+# Every package path read passes through here.
 
 from __future__ import annotations
 
@@ -31,7 +30,7 @@ def fmt_num(value: float) -> str:
 
 
 def chars_to_tokens(chars: int) -> int:
-    # ponytail: chars/4 token estimate, real tokenizer would be +/-20%
+    # ponytail: chars/4 estimate, real tokenizer +/-20%
     return chars // CHARS_PER_TOKEN
 
 
@@ -77,10 +76,7 @@ def compact_path(path: Path, home: Path) -> str:
 
 
 def read_json_checked(path: Path) -> tuple[dict, bool]:
-    """Returns (data, ok). ok is False only when the file exists but could not
-    be parsed as a JSON object, so callers can report it instead of silently
-    looking empty (a top-level JSON array/string/number is just as unusable to
-    every caller here, which all call .get()/.update() on the result)."""
+    # ok False: unparseable or non-object, not empty.
     if is_forbidden_path(path) or not path.is_file():
         return {}, True
     try:
@@ -97,11 +93,7 @@ def read_json(path: Path) -> dict:
 
 
 def get_dict(source: object, key: str) -> dict:
-    """Returns source[key] if source is a dict and that value is itself a
-    dict, else {}. Guards the common `(x.get(k) or {})` chain, which still
-    crashes on the next `.get()`/`.items()`/`.values()` when x isn't a dict
-    (source is object, not dict) or x[k] is present but holds the wrong JSON
-    type -- a str, list, or number where an object was expected."""
+    # x.get(k) or {} still crashes on wrong types.
     if not isinstance(source, dict):
         return {}
     value = source.get(key)

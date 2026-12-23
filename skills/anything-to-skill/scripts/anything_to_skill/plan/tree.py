@@ -60,7 +60,6 @@ def _int_keys(mapping: dict[str, Any] | None) -> dict[int, Any]:
 def _select(
     units: list[Unit], rank: dict[int, float], effort: str
 ) -> tuple[list[Unit], list[dict[str, Any]]]:
-    """Keep units in rank order until the effort's token budget is spent; smaller ones may still fit."""
     budget = EFFORT_BUDGET.get(effort)
     ordered = sorted(units, key=lambda u: (-rank[u.id], u.id))
     kept: list[Unit] = []
@@ -78,7 +77,7 @@ def _select(
 def _dedupe(
     units: list[Unit], rank: dict[int, float]
 ) -> tuple[list[Unit], list[dict[str, Any]]]:
-    # ponytail: exact-SHA duplicates only, near-duplicate detection (simhash) if mirrors turn out noisy
+    # ponytail: exact-SHA dedupe only; simhash if noisy
     best: dict[str, Unit] = {}
     for u in sorted(units, key=lambda u: (-rank[u.id], u.id)):
         if u.sha:
@@ -93,7 +92,6 @@ def _dedupe(
 
 
 def _video_names(units: list[Unit]) -> dict[int, str]:
-    """Unique short name per video: its file stem (or, with chapters, its folder) and frame folder."""
     seen: Counter[str] = Counter()
     out: dict[int, str] = {}
     for u in units:
@@ -113,8 +111,7 @@ def _titled(slug: str) -> str:
 
 
 def _host(u: Unit) -> str:
-    """Slug of the web host a unit came from, 'www' and the TLD dropped; '' for local files and
-    videos (a video merges with docs on the same topic instead of qualifying as another site)."""
+    # videos merge with docs on same topic
     if u.kind == 'video':
         return ''
     host = urlsplit(u.uri).netloc.rpartition('@')[2].split(':')[0]
@@ -123,22 +120,14 @@ def _host(u: Unit) -> str:
 
 
 def _join(prefix: str, name: str) -> str:
-    """`prefix-name`, never `x-x` or `x-x-y` when name already starts with the prefix."""
     return name if name == prefix or name.startswith(f'{prefix}-') else f'{prefix}-{name}'
 
 
 def _inside(parent: str, seg: str) -> bool:
-    """Whether path segment `seg` is the section's own key (host-qualified or not)."""
     return parent == seg or parent.endswith(f'-{seg}')
 
 
 def _subkey(u: Unit, parent: str) -> str:
-    """Second-level cluster of a unit inside an oversize section.
-
-    A huge page (it packs into several files) is its own cluster; otherwise the next path
-    segment, else the page name's prefix. A page sitting directly under the section's own
-    segment belongs to no cluster.
-    """
     h = hints(u)
     if u.tokens > HARD_MAX:
         return h[-1]
@@ -152,12 +141,7 @@ def _subkey(u: Unit, parent: str) -> str:
 def _sub_name(
     slug: str, key: str, units: list[Unit], taken: set[str], leftovers: set[str]
 ) -> str:
-    """Name of one cluster of an oversize section.
-
-    A cluster of leftover pages keeps its bare hint; when another section already holds it, that
-    is another site's meaning of the same word, so the host qualifies it. Anything else is
-    qualified by its parent.
-    """
+    # leftovers colliding across sites get host-qualified
     options = []
     if slug in leftovers:
         hosts = {_host(u) for u in units} - {''}
@@ -174,7 +158,6 @@ def _subsections(
     pack: Callable[[list[Unit]], list[dict[str, Any]]],
     leftovers: set[str],
 ) -> dict[str, list[Unit]] | None:
-    """Split an oversize section into clusters worth a folder (3+ files); None when none exist."""
     by_key: dict[str, list[Unit]] = {}
     for u in units:
         by_key.setdefault(_subkey(u, slug), []).append(u)
@@ -202,21 +185,13 @@ def _layout(
     keywords: frozenset[str] = frozenset(),
     names: dict[int, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Group by first hint segment, fold thin sections into general, cap section count, split big ones.
-
-    A video with chapters is set apart: it gets a folder of its own (never folded or merged), one
-    file per chapter. A chapterless video is an ordinary page whose leftover section is `videos`.
-
-    Sites are kept apart where words collide: two web hosts sharing a first segment (or both
-    leaving pages to `general`) each get a host-qualified section. Judge moves and non-web
-    sources still merge by slug.
-    """
-
+    # chaptered videos get own folder, never merged
     def pack(us: list[Unit]) -> list[dict[str, Any]]:
         return pack_files(
             us, texts, names=names, boilerplate=boilerplate, keywords=keywords
         )
 
+    # sites stay apart where section names collide
     owned = [u for u in units if u.kind == 'video' and chapters_of(texts[u.id])]
     units = [u for u in units if u not in owned]
     multi_host = len({_host(u) for u in units} - {''}) > 1
@@ -304,9 +279,8 @@ def _layout(
 
 
 def _finish_files(sections: list[dict[str, Any]]) -> None:
-    """Give every file its path; a name that starts with its folder's whole name drops that prefix
-    (`app-psql/app-psql-usage.md` reads `app-psql/usage.md`)."""
     for section in sections:
+        # drop filename prefix that repeats folder name
         folder = section['slug']
         name_for = Namer()
         for f in section['files']:
@@ -315,7 +289,6 @@ def _finish_files(sections: list[dict[str, Any]]) -> None:
 
 
 def _repeated_lines(units: list[Unit], texts: dict[int, str]) -> frozenset[str]:
-    """Top-of-page lines that repeat across one host's pages: banners, nav, version pickers."""
     by_host: dict[str, list[Unit]] = {}
     for u in units:
         by_host.setdefault(urlsplit(u.uri).netloc or u.source, []).append(u)
@@ -339,13 +312,7 @@ def build_plan(
     texts: dict[int, str],
     user_drops: dict[int, str] | None = None,
 ) -> dict[str, Any]:
-    """Pure function: units (+ judge overrides) to plan.json content. See plan.md for the schema.
-
-    `texts` maps unit id to its stored markdown. Only kind != 'seed' units are planned. Units not
-    yet `done` are counted per source and status in `not_ingested`; `dropped` holds only
-    deliberate drops (user, judge, duplicate, budget). `user_drops` (id to reason) are honoured at
-    every effort and even in annotate-only mode, whether or not the page was fetched.
-    """
+    # user drops apply always, even annotate-only
     ov = overrides or {}
     user_drops = user_drops or {}
     annotate_only = bool(ov.get('annotate_only'))
@@ -429,14 +396,12 @@ def _plural(n: int, word: str) -> str:
 
 
 def drop_kind(reason: str) -> str:
-    """Reason without its per-unit detail: 'duplicate of 9' and 'duplicate of 4' both read 'duplicate'."""
     return re.sub(r'\s+of \d+|\s*[:(].*', '', reason).strip()
 
 
 def drop_lines(
     dropped: list[dict[str, Any]], label: Callable[[int], str], limit: int = DROP_LIST_MAX
 ) -> list[str]:
-    """One line per drop up to `limit`, then per-kind counts for the rest."""
     lines = [f'{label(d["id"])}: {d["reason"]}' for d in dropped[:limit]]
     rest = Counter(drop_kind(d['reason']) for d in dropped[limit:])
     if rest:
@@ -456,7 +421,7 @@ def not_ingested_lines(plan: dict[str, Any]) -> list[str]:
 
 
 def render_tree(plan: dict[str, Any], units: dict[int, Unit] | None = None) -> str:
-    """Human view for the approve-tree gate: folders, files with token counts, drops, authored files."""
+    # human view for the approve-tree gate
     stats = plan['stats']
     lines = [
         f'skill name: {plan.get("skill_name", "?")}',
@@ -495,7 +460,6 @@ def render_tree(plan: dict[str, Any], units: dict[int, Unit] | None = None) -> s
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py plan`: read the store, call build_plan, write ws.plan_path."""
     try:
         overrides = (
             json.loads(Path(args.overrides).read_text('utf-8'))

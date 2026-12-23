@@ -2,12 +2,7 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""
-FastAPI documentation injector for CLAUDE.md files.
-
-This script injects best practices from zhanymkanov/fastapi-best-practices
-into the project's CLAUDE.md or AGENTS.md file.
-"""
+# Best practices from zhanymkanov/fastapi-best-practices.
 
 import re
 import sys
@@ -15,11 +10,6 @@ from pathlib import Path
 
 
 def detect_target_file(project_root: Path) -> Path:
-    """
-    Detect the target file for documentation injection.
-
-    Priority: CLAUDE.md > AGENTS.md > CLAUDE.md (create new)
-    """
     claude_md = project_root / 'CLAUDE.md'
     agents_md = project_root / 'AGENTS.md'
 
@@ -31,12 +21,6 @@ def detect_target_file(project_root: Path) -> Path:
 
 
 def read_fastapi_best_practices() -> str:
-    """
-    Read the FastAPI best practices reference content.
-
-    Assumes this script is in skills/inject-docs/scripts/ and the reference
-    is at skills/inject-docs/references/fastapi-best-practices.md
-    """
     script_dir = Path(__file__).parent
     reference_path = script_dir.parent / 'references' / 'fastapi-best-practices.md'
 
@@ -47,7 +31,6 @@ def read_fastapi_best_practices() -> str:
 
     content = reference_path.read_text(encoding='utf-8')
 
-    # Extract only the template section (after "## Full Content Template")
     match = re.search(r'## Full Content Template\n\n---\n\n(.*)', content, re.DOTALL)
     if match:
         return match.group(1).strip()
@@ -61,12 +44,6 @@ def inject_or_update_section(
     new_section: str,
     section_header: str = '## FastAPI Best Practices',
 ) -> tuple[str, bool]:
-    """
-    Inject or update the FastAPI best practices section in the content.
-
-    Returns:
-        tuple[str, bool]: (updated_content, was_updated)
-    """
     # Check if section already exists
     section_pattern = re.compile(
         rf'^{re.escape(section_header)}$.*?(?=^## |\Z)', re.MULTILINE | re.DOTALL
@@ -86,7 +63,6 @@ def inject_or_update_section(
 
 
 def format_file_size(size_bytes: int) -> str:
-    """Format file size in human-readable format."""
     kb = 1024
     mb = kb * 1024
 
@@ -98,7 +74,6 @@ def format_file_size(size_bytes: int) -> str:
 
 
 def main() -> int:
-    """Main execution function."""
     # Detect project root (current working directory)
     project_root = Path.cwd()
 

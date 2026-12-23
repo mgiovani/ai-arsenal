@@ -37,7 +37,7 @@ const RAW = document.documentElement.outerHTML;
     return 'render:' + config.file;
   }
 
-  // localStorage throws when storage is blocked; drafts and theme are optional.
+  // localStorage throws when blocked; drafts are optional.
   function tryStorage(fn) {
     try { return fn(); } catch { return null; }
   }
@@ -78,10 +78,7 @@ const RAW = document.documentElement.outerHTML;
 
   // -- verdicts ------------------------------------------------------------
 
-  // Order-independent: callable before Render.init() sets config, so it can
-  // never read config.verdicts off a null config. Pre-init it returns an
-  // empty data-for placeholder; init() (or a post-init call, which already
-  // has the vocabulary) fills the buttons in.
+  // Safe before init(): placeholder fills in later.
   function verdictButtonsHtml(anchor) {
     const current = state?.verdicts[anchor]?.d;
     return config.verdicts
@@ -138,8 +135,7 @@ const RAW = document.documentElement.outerHTML;
     return tally;
   }
 
-  // One pass to compute the tally, one pass over [data-count] to write it,
-  // instead of a document query per key.
+  // One pass, not a query per key.
   function updateCounts() {
     const cells = document.querySelectorAll('[data-count]');
     if (!cells.length) return;
@@ -152,10 +148,7 @@ const RAW = document.documentElement.outerHTML;
     if (noun) noun.textContent = noun.dataset.noun + (tally.comments === 1 ? '' : 's');
   }
 
-  // Builds .counts and .seg[data-filter="verdict"] from the configured
-  // vocabulary, replacing whatever the template shipped (templates ship both
-  // as empty containers). Comments-only modes (verdicts: null) get a single
-  // comment counter and no verdict filter.
+  // Replaces whatever containers the template shipped.
   function buildToolbar() {
     const counts = document.querySelector('.counts');
     const filterSeg = document.querySelector('.seg[data-filter="verdict"]');
@@ -323,8 +316,7 @@ const RAW = document.documentElement.outerHTML;
     return false;
   }
 
-  // One pass over the blocks tallies each section's total/visible counts
-  // alongside hiding them, instead of a second per-section querySelectorAll.
+  // Tally sections in the same pass.
   function applyFilters() {
     const filters = currentFilters();
     const sectionCounts = new Map();
@@ -418,10 +410,7 @@ const RAW = document.documentElement.outerHTML;
       }
     }
 
-    // Active = the last section whose top has reached the sticky header's
-    // bottom edge, recomputed from live geometry rather than trusted from the
-    // IntersectionObserver entries, which only say a section is on screen,
-    // not which one leads.
+    // Live geometry: IntersectionObserver can't say which leads.
     function recompute() {
       const bar = document.querySelector('.toolbar');
       const threshold = (bar ? bar.getBoundingClientRect().bottom : 0) + 16;
@@ -564,7 +553,7 @@ const RAW = document.documentElement.outerHTML;
       await artifact.publish(doc);
       return true;
     } catch {
-      // shortcut: publish can reject (conflict, not_granted); no retry UI, the caller downloads instead
+      // shortcut: no publish retry UI; caller downloads.
       return false;
     }
   }
@@ -705,15 +694,12 @@ const RAW = document.documentElement.outerHTML;
     paintPicks();
   }
 
-  // Escaped text with a <wbr> after every "/", so a long path wraps at a
-  // segment boundary instead of mid-word.
+  // <wbr> after '/' wraps paths at segments.
   function pathMarkup(p) {
     return esc(p).split('/').join('/<wbr>');
   }
 
-  // Safe to call more than once: it reloads state, rebuilds the toolbar and
-  // verdict placeholders idempotently, and only wires document listeners
-  // (wireEvents, observeToc) once each.
+  // Idempotent: document listeners are wired once.
   function init(opts = {}) {
     config = { verdicts: opts.verdicts || null, file: opts.file || 'render.html', title: opts.title || document.title };
     state = loadState();

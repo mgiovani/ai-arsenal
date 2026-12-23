@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Scaffold the PRD output.
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+USAGE = """Scaffold the PRD output.
 
 DEFAULT: writes a single `docs/specs/prd/PRD.md`, seeded from
 ../assets/templates/prd-root.md when present, else a minimal stub. This is
@@ -12,18 +21,10 @@ reach for this when a single PRD.md has demonstrably outgrown itself.
 Idempotent: never overwrites a file that already exists and is non-empty.
 """
 
-from __future__ import annotations
-
-import argparse
-import re
-import sys
-import tempfile
-from pathlib import Path
-
 DEFAULT_DIR = 'docs/specs/prd'
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / 'assets' / 'templates'
 
-# 00..27 — the full "big" enterprise document set (order matches the numbering).
+# Big tier set; order matches the numbering.
 _BIG_NUMBERED = [
     '00-executive-summary',
     '01-product-context',
@@ -68,7 +69,6 @@ _BIG_APPENDICES = [
 
 
 def enterprise_tier_files(tier: str) -> list[str]:
-    """The relative file list an --enterprise size tier produces."""
     if tier == 'small':
         return ['PRD.md']
     if tier == 'medium':
@@ -92,14 +92,12 @@ def enterprise_tier_files(tier: str) -> list[str]:
 
 
 def target_files(enterprise: bool, tier: str | None) -> list[str]:
-    """Resolve the file list. Default (not enterprise) is always a single PRD.md."""
     if not enterprise:
         return ['PRD.md']
     return enterprise_tier_files(tier or 'big')
 
 
 def derive_heading(relpath: str) -> str:
-    """Filename -> heading: strip NN- prefix, '-' -> space, title-case."""
     if relpath == 'PRD.md':
         return 'PRD'
     stem = re.sub(r'^\d+-', '', Path(relpath).stem)
@@ -107,19 +105,14 @@ def derive_heading(relpath: str) -> str:
 
 
 def seed_content(relpath: str, enterprise: bool) -> str:
-    """Seed a file. The lean default PRD.md is a clean stub the agent fills from
-    the tier template (brief/one-pager/prfaq/prd-full). Only the --enterprise
-    PRD.md is seeded from prd-root.md, which is the multi-file index root."""
+    # prd-root.md is the multi-file index root.
     if relpath == 'PRD.md' and enterprise:
         template = TEMPLATES_DIR / 'prd-root.md'
         if template.is_file():
             try:
                 return template.read_text()
             except OSError as exc:
-                # Template exists but isn't readable (permissions, a race with
-                # a concurrent delete, etc.) -- note it on stderr and fall
-                # through to the generic stub below rather than crash the
-                # whole scaffold over one unreadable template.
+                # Warn and use the stub; don't crash.
                 sys.stderr.write(f'warning: could not read {template}: {exc}\n')
     heading = derive_heading(relpath)
     return f'# {heading}\n\n<!-- scaffolded by product-prd -->\n'
@@ -128,7 +121,6 @@ def seed_content(relpath: str, enterprise: bool) -> str:
 def scaffold(
     target_dir: Path, *, enterprise: bool = False, tier: str | None = None
 ) -> tuple[list[str], list[str]]:
-    """Create the target files under target_dir. Returns (created, skipped) relpaths."""
     created: list[str] = []
     skipped: list[str] = []
     for relpath in target_files(enterprise, tier):
@@ -178,7 +170,7 @@ def _selftest() -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=USAGE)
     parser.add_argument(
         'tier',
         nargs='?',

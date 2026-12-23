@@ -103,7 +103,7 @@ def cmd_seed(args: argparse.Namespace) -> int:
         recorded = store.get_meta('inputs', [])
         for arg in inputs:
             hit = sources.route(arg)
-            # userinfo would be stored and mirrored into the emitted skill
+            # userinfo would leak into the emitted skill
             if not hit or (hit[0] != 'local' and urlsplit(arg).username):
                 rejected.append(source_label(arg) if hit else arg)
                 continue
@@ -133,7 +133,6 @@ def _resolve_unit(store: Store, ref: str) -> Unit | None:
 
 
 def _resolve_ids(store: Store, refs: Sequence[str]) -> list[int] | None:
-    """Unit ids for id-or-uri refs; None (after an error on stderr) when any ref is unknown."""
     found = {ref: _resolve_unit(store, ref) for ref in refs}
     if missing := [ref for ref, unit in found.items() if unit is None]:
         print(f'a2s: no such page (id or uri): {", ".join(missing)}', file=sys.stderr)
@@ -219,11 +218,8 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def _estimate(store: Store, max_pages: int | None = None) -> dict:
-    """What a crawl will actually fetch: pending pages, cut by the effort budget and --max-pages.
-
-    Pages dropped with `a2s drop` are out of every count: the plan will not keep them.
-    """
     effort = store.get_meta('effort', 'standard')
+    # dropped pages: the plan never keeps them
     dropped = store.user_drops()
     per_source: dict[str, dict] = {}
     for unit in store.units():
@@ -351,7 +347,6 @@ def run_command(
     add_args: Callable[[argparse.ArgumentParser], None],
     run: Callable[[Workspace, argparse.Namespace], int],
 ) -> int:
-    """Entry-point helper for workspace-level tools (judge shim etc.)."""
     parser = argparse.ArgumentParser(prog=prog)
     _workspace_args(parser)
     add_args(parser)
@@ -364,7 +359,6 @@ def run_command(
 
 
 def run_source(name: str, argv: Sequence[str] | None) -> int:
-    """Entry point behind every ingest shim: parse flags, open ctx, run the source."""
     module = sources.load_run(name)
     parser = argparse.ArgumentParser(prog=f'ingest-{name}')
     _workspace_args(parser)

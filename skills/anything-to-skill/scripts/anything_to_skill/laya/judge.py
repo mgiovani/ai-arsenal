@@ -51,7 +51,6 @@ def _url_kind(uri: str) -> str | None:
 
 
 def _section_options(ws: Workspace) -> tuple[list[tuple[str, str]], set[int]]:
-    """Real sections (slug, title) and the ids of orphans: units the plan put in 'general' or 'videos'."""
     if not ws.plan_path.exists():
         return [], set()
     sections = json.loads(ws.plan_path.read_text('utf-8')).get('sections', [])
@@ -90,8 +89,7 @@ def _judge_unit(
         'cohesive': ('Does the page stay on one topic?', COHESIVE),
     }
     if sections:
-        # More than 10 sections lands in laya's uncalibrated `choice:11+` bucket: the pick
-        # counts only because both option orders agreed, and no tau reads its confidence.
+        # choice:11+ uncalibrated: only order agreement gates it
         labels['section'] = [slug for slug, _ in sections]
         specs['section'] = (
             'Which section does the page belong in?',
@@ -99,7 +97,7 @@ def _judge_unit(
         )
     haystack = f'{unit.title or ""} {unit.uri} {preview}'.lower()
     judgment: dict[str, Any] = {'disagree': []}
-    if words:  # no count means unknown, which blocks a drop (laya.apply._drop_blocker)
+    if words:  # no count means unknown, which blocks drops
         judgment['kw'] = sum(w in haystack for w in words)
     for name, picked in ask_many(state, specs).items():
         if picked is None:
@@ -111,7 +109,7 @@ def _judge_unit(
 
 
 def calibration_sample(units: list[Unit]) -> list[Unit]:
-    """Pages whose kind the URL already tells us; only these can check the model's answers."""
+    # only URL-typed pages can check model answers
     typed = [u for u in units if _url_kind(u.uri)]
     step = max(1, len(typed) // CALIBRATION_SIZE)
     return typed[::step][:CALIBRATION_SIZE]
@@ -138,7 +136,7 @@ def _judge_all(
     sample = calibration_sample(units)
     for unit in sample:
         judge(unit)
-    # Too few URL-typed pages means the guard cannot measure anything: stay annotate-only.
+    # too few URL-typed pages: stay annotate-only
     measured = len(sample) >= CALIBRATION_MIN_URL_TYPED
     right = sum(
         judgments[u.id].get('kind', {}).get('label') == _url_kind(u.uri) for u in sample
@@ -165,7 +163,6 @@ def _judge_all(
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """Judge pages, write ws.judge_path (schema in apply.py); skip with a warning if Laya is unavailable."""
     with ws.open_store() as store:
         dropped = {int(k) for k in store.get_meta(USER_DROPS_KEY, {})}
         units = [

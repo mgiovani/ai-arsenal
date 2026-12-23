@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Inline a render page's local stylesheet/script links into one file, then
-gate the result against the skill's monochrome, square-corner, token-only
-design contract (zero hue anywhere, radius 0, no shadows/blur, no raw CSS
-length outside :root, no leftover sample data).
-
-Usage: assemble.py INPUT.html [-o OUTPUT.html] [--allow-sample] [--check-only]
-"""
 
 from __future__ import annotations
 
@@ -14,6 +7,14 @@ import re
 import sys
 from pathlib import Path
 from typing import NamedTuple
+
+USAGE = """Inline a render page's local stylesheet/script links into one file, then
+gate the result against the skill's monochrome, square-corner, token-only
+design contract (zero hue anywhere, radius 0, no shadows/blur, no raw CSS
+length outside :root, no leftover sample data).
+
+Usage: assemble.py INPUT.html [-o OUTPUT.html] [--allow-sample] [--check-only]
+"""
 
 LINK_RE = re.compile(r'<link\b([^>]*)>', re.IGNORECASE)
 SCRIPT_SRC_RE = re.compile(r'<script\b([^>]*)>\s*</script>', re.IGNORECASE)
@@ -138,10 +139,7 @@ def _read_local(base_dir: Path, href: str, kind: str) -> str:
     path = (base_dir / href).resolve()
     if path.is_file():
         return path.read_text(encoding='utf-8')
-    # ponytail: a filled template copied out of the skill tree (e.g. into
-    # .cc-arsenal/renders/) keeps its relative "../page.css" link, which no
-    # longer resolves. Fall back to the skill's own assets/ by basename so
-    # `assemble.py OUT.html -o OUT.html` still works in place.
+    # ponytail: copied templates fall back to assets/
     fallback = ASSETS_DIR / Path(href).name
     if fallback.is_file():
         return fallback.read_text(encoding='utf-8')
@@ -149,8 +147,6 @@ def _read_local(base_dir: Path, href: str, kind: str) -> str:
 
 
 def inline_assets(html: str, base_dir: Path) -> str:
-    """Replace local <link rel=stylesheet> and <script src> with their file contents."""
-
     def repl_link(match: re.Match[str]) -> str:
         attrs = _parse_attrs(match.group(1))
         href = attrs.get('href', '')
@@ -211,12 +207,7 @@ def _shadow_ok(prop: str, value: str) -> bool:
 
 
 def _font_size_token(value: str) -> str | None:
-    """Pick the size token out of a font-size value or a font shorthand.
-
-    A font shorthand's family list comes after the first comma and can
-    contain words that look like tokens, so only the part before it is
-    scanned. var()/calc() tokens never match and are silently allowed.
-    """
+    # Skip family list: its words mimic tokens.
     meta = value.split(',', 1)[0]
     for raw_token in meta.split():
         token = raw_token.split('/', 1)[0]
@@ -238,7 +229,7 @@ def _font_size_below_floor(token: str) -> bool:
 
 
 def _svg_font_size_below_floor(value: str) -> bool:
-    """SVG's font-size attribute takes a bare number (px-equivalent) or px."""
+    # SVG bare numbers are px-equivalent.
     value = value.strip()
     if 'var(' in value or 'calc(' in value:
         return False
@@ -274,7 +265,7 @@ def _hex_violations(html: str, text: str, offset: int) -> list[Violation]:
 
 
 def _color_function_violations(html: str, text: str, offset: int) -> list[Violation]:
-    # color-mix( never matches: the '-' between "color" and "(" breaks COLOR_FUNC_RE.
+    # color-mix( never matches: '-' breaks COLOR_FUNC_RE.
     return [
         Violation(_line_at(html, offset + m.start()), 'color-function', m.group(0))
         for m in COLOR_FUNC_RE.finditer(text)
@@ -294,12 +285,7 @@ def _css_regions(html: str) -> list[tuple[str, int]]:
 
 
 def _scrub_css_text(text: str) -> str:
-    """Blank out comments and quoted strings, same length, newlines kept.
-
-    Keeps line numbers correct for later offset math, and stops a comment
-    like "overlaps its neighbour by 1px" or a `content:"12px"` value from
-    tripping the raw-length rule or confusing the :root brace walker.
-    """
+    # Same length, newlines kept: line numbers hold.
 
     def _blank(match: re.Match[str]) -> str:
         return ''.join(ch if ch == '\n' else ' ' for ch in match.group(0))
@@ -309,12 +295,7 @@ def _scrub_css_text(text: str) -> str:
 
 
 def _root_exempt_spans(scrubbed: str) -> list[tuple[int, int]]:
-    """Spans of every outermost rule whose prelude starts with :root.
-
-    Only depth-0 rules are checked; a matching rule's whole span (through
-    its matching close brace, including anything nested inside it such as
-    a `@media (prefers-color-scheme: dark) { ... }` block) is exempt.
-    """
+    # Depth-0 :root rules exempt, nested blocks included.
     spans: list[tuple[int, int]] = []
     depth = 0
     prelude_start = 0
@@ -374,13 +355,7 @@ def _raw_length_violations(html: str, text: str, offset: int) -> list[Violation]
 
 
 def _style_attr_violations(html: str) -> list[Violation]:
-    """A style="..." attribute may only set unitless custom properties.
-
-    ${...} interpolations are stripped from the whole value first, not
-    per-declaration: an interpolation's own source (e.g. a JS template
-    literal joining parts with `';'`) can contain a literal ";" that would
-    otherwise split one declaration into two.
-    """
+    # Strip ${...} first: it may contain ';'.
     out = []
     for m in STYLE_ATTR_RE.finditer(html):
         group_index = 1 if m.group(1) is not None else 2
@@ -450,7 +425,6 @@ def _css_declaration_violations(html: str, text: str, offset: int) -> list[Viola
 
 
 def check(html: str) -> list[Violation]:
-    """Gate an assembled render page; pure, the whole document in, violations out."""
     violations: list[Violation] = []
 
     for text, offset in _css_regions(html):
@@ -496,7 +470,7 @@ def check(html: str) -> list[Violation]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=USAGE)
     parser.add_argument(
         'input', type=Path, help='source HTML with local <link>/<script> refs'
     )

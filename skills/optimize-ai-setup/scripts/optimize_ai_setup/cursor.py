@@ -1,4 +1,4 @@
-"""Cursor: config- and rules-based checks (no readable per-session token log)."""
+# Cursor has no readable per-session token log.
 
 from __future__ import annotations
 
@@ -18,8 +18,7 @@ from optimize_ai_setup.model import Finding, make_finding
 
 
 def detect_cursor(home: Path, project: Path) -> bool:
-    # A bare ~/.cursor dir alone is not a reliable signal (many tools create
-    # stray config dirs); require the app, the CLI, or a real config/project file.
+    # A bare ~/.cursor is often a stray.
     return (
         Path('/Applications/Cursor.app').exists()
         or (home / 'Applications' / 'Cursor.app').exists()

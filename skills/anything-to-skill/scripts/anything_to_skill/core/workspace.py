@@ -16,8 +16,6 @@ class WorkspaceError(Exception):
 
 @dataclass(frozen=True)
 class Workspace:
-    """A skill build's working directory: .cc-arsenal/a2s/<slug>/ under the project."""
-
     dir: Path
 
     @property
@@ -111,10 +109,9 @@ class Workspace:
 
 @dataclass
 class Ctx:
-    """Everything a source's run(ctx, args) needs; goal/effort come from `a2s.py init`."""
-
     ws: Workspace
     store: Store
+    # goal and effort come from `a2s.py init`
     goal: str = ''
     effort: str = 'standard'
     max_pages: int | None = None
@@ -143,8 +140,7 @@ class Ctx:
         return EFFORT_BUDGET.get(self.effort)
 
     def dropped_ids(self) -> set[int]:
-        """Units the plan will not keep: `a2s drop` and judge.json's drops, which plan honors at
-        every effort but `complete` (no budget there) and annotate-only."""
+        # must mirror which drops `plan` honors
         ids = self.store.user_drops()
         try:
             judge = json.loads(self.ws.judge_path.read_text('utf-8'))
@@ -155,8 +151,7 @@ class Ctx:
         return ids
 
     def spent_tokens(self) -> int:
-        """Corpus tokens that count against the budget: dropped pages were fetched but the plan
-        never keeps them, so they must not stop a crawl before the wanted pages arrive."""
+        # dropped pages must not stop a crawl
         return self.store.token_total(exclude=self.dropped_ids())
 
     def over_budget(self) -> bool:

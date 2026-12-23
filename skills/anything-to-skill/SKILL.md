@@ -252,4 +252,4 @@ Keep it short: skill name and path, section and file counts, corpus vs. skill to
 - [references/generated-skill-layout.md](references/generated-skill-layout.md): output anatomy, sizing rules, hub template
 - [references/evals.md](references/evals.md): generated evals and the opt-in comparison run
 - [references/compaction.md](references/compaction.md): the phase 9 rubric: what to cut, keep and how to structure
-- [references/extending.md](references/extending.md): adding a new source handler
+- [references/extending.md](references/extending.md): adding a new source handler, and the measurements behind the tuning constants

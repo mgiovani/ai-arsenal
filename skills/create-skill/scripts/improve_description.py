@@ -7,29 +7,7 @@
 #   "rich",
 # ]
 # ///
-"""
-Optimize a skill description for model-invoked triggering accuracy.
-
-Algorithm:
-1. Generate 20 trigger queries (10 should-trigger, 10 should-not-trigger)
-2. Split 60/40 into train/test sets (stratified by trigger intent)
-3. Test current description against train set via `claude -p`
-4. Iterate up to 5 times improving description based on failures
-5. Validate best iteration on test set to prevent overfitting
-6. Auto-shorten if improved description exceeds 1024 chars
-
-Requires the `claude` CLI to be installed and authenticated.
-
-Usage:
-    uv run python skills/create-skill/scripts/improve_description.py <skill_path>
-    uv run python skills/create-skill/scripts/improve_description.py <skill_path> \\
-        --iterations 3
-    uv run python skills/create-skill/scripts/improve_description.py <skill_path> --dry-run
-
-Exit codes:
-    0 - improved description saved
-    1 - failed or no improvement found
-"""
+# Requires an authenticated `claude` CLI.
 
 from __future__ import annotations
 
@@ -46,6 +24,8 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+USAGE = """Optimize a skill description for model-invoked triggering accuracy."""
+
 console = Console()
 
 MAX_DESCRIPTION_LENGTH = 1024
@@ -57,11 +37,6 @@ TRAIN_ACCURACY_GOOD = 0.8
 
 
 def load_skill_description(skill_path: Path) -> tuple[str, str]:
-    """Load current description from SKILL.md frontmatter.
-
-    Returns:
-        Tuple of (description, full_frontmatter_yaml)
-    """
     skill_md = skill_path / 'SKILL.md'
     if not skill_md.exists():
         msg = f'SKILL.md not found in {skill_path}'
@@ -84,12 +59,9 @@ def load_skill_description(skill_path: Path) -> tuple[str, str]:
 
 
 def save_skill_description(skill_path: Path, new_description: str) -> None:
-    """Write updated description back to SKILL.md frontmatter."""
     skill_md = skill_path / 'SKILL.md'
     content = skill_md.read_text(encoding='utf-8')
 
-    # Update description in frontmatter
-    # Handle both quoted and unquoted descriptions
     new_content = re.sub(
         r'(^---\n.*?)(description:\s*"[^"]*"|description:\s*\'[^\']*\'|description:\s*[^\n]+)',
         lambda m: m.group(1) + f'description: "{new_description}"',
@@ -106,12 +78,6 @@ def generate_queries(
     description: str,
     model: str = 'claude-haiku-5-5',
 ) -> tuple[list[str], list[str]]:
-    """Generate should-trigger and should-not-trigger queries via claude -p.
-
-    Returns:
-        Tuple of (should_trigger_queries, should_not_trigger_queries)
-    """
-
     prompt = f"""Given this skill description:
 
 "{description}"
@@ -162,11 +128,6 @@ def split_train_test(
     should_not_trigger: list[str],
     seed: int = 42,
 ) -> tuple[list[tuple[str, bool]], list[tuple[str, bool]]]:
-    """Split queries into train/test sets with stratification.
-
-    Returns:
-        Tuple of (train_set, test_set) where each item is (query, should_trigger)
-    """
     rng = random.Random(seed)  # noqa: S311 — not cryptographic, used for train/test split
 
     # Shuffle each class independently
@@ -196,14 +157,6 @@ def test_description(
     query_set: list[tuple[str, bool]],
     model: str = 'claude-haiku-5-5',  # noqa: PT028
 ) -> tuple[float, list[dict]]:
-    """Test a description against a set of queries.
-
-    Sends each query to claude and checks whether the model mentions or activates
-    the skill concept (based on description keywords).
-
-    Returns:
-        Tuple of (accuracy, per_query_results)
-    """
     correct = 0
     per_query: list[dict] = []
 
@@ -212,7 +165,6 @@ def test_description(
     desc_keywords = list(set(desc_keywords[:10]))  # Top 10 unique keywords
 
     for query, should_trigger in query_set:
-        # Use a meta-prompt: ask claude if it would use the described skill
         test_prompt = f"""Given this skill description: "{description}"
 
 Would this skill be appropriate to use for the following user request?
@@ -265,7 +217,6 @@ def improve_description(
     failures: list[dict],
     model: str = 'claude-haiku-5-5',
 ) -> str:
-    """Generate an improved description based on failures."""
     failed_should_trigger = [
         f['query'] for f in failures if f['should_trigger'] and not f.get('correct')
     ]
@@ -316,7 +267,6 @@ Return ONLY the new description text. No explanation, no quotes, just the descri
 
 
 def _shorten_description(description: str, model: str) -> str:
-    """Auto-shorten a description that exceeds the character limit."""
     prompt = f"""This description is {len(description)} characters but must be under {MAX_DESCRIPTION_LENGTH}.
 Shorten it while preserving the key trigger phrases and intent.
 
@@ -351,7 +301,6 @@ def print_iteration_results(
     train_accuracy: float,
     failures: list[dict],
 ) -> None:
-    """Print results for one iteration."""
     failure_count = sum(1 for f in failures if not f.get('correct'))
     console.print(
         f'\n[bold]Iteration {iteration}[/bold] | '
@@ -364,7 +313,6 @@ def print_iteration_results(
 
 
 def save_benchmark(skill_path: Path, benchmark_data: dict) -> None:
-    """Save benchmark iteration history."""
     from datetime import UTC, datetime  # noqa: PLC0415
 
     benchmark_file = skill_path / 'evals' / 'benchmark.json'
@@ -386,7 +334,7 @@ def save_benchmark(skill_path: Path, benchmark_data: dict) -> None:
     benchmark_file.write_text(json.dumps(existing, indent=2), encoding='utf-8')
 
 
-@click.command()
+@click.command(help=USAGE)
 @click.argument('skill_path', type=click.Path(exists=True, path_type=Path))
 @click.option('--iterations', default=MAX_ITERATIONS, help='Max improvement iterations')
 @click.option('--model', default='claude-haiku-5-5', help='Claude model to use')
@@ -399,7 +347,6 @@ def main(
     dry_run: bool,
     seed: int,
 ) -> None:
-    """Optimize a skill description for model-invoked triggering accuracy."""
     console.print(f'[bold blue]Description Optimizer:[/bold blue] {skill_path.name}')
 
     try:

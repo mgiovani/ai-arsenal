@@ -22,13 +22,11 @@ from anything_to_skill.sources.youtube.listing import YtDlpError
 NAME = 'youtube'
 VIDEO_CAP = {'quick': 10, 'standard': 30, 'complete': 500}
 BRAIN_WEIGHT = 0.7
-KEYWORD_SATURATION = (
-    3  # goal words in one title that already count as a full keyword match
-)
+KEYWORD_SATURATION = 3  # title goal words that saturate keyword score
 UNJUDGED_LAYA = 0.5
-# Later stages read more of the video, so they weigh more in the blended Laya score.
+# later stages read more, so weigh more
 STAGE_WEIGHT = {'title': 1.0, 'meta': 2.0, 'text': 3.0}
-# (videos whose metadata is read, videos whose captions are read) by effort.
+# (videos for metadata, for captions) by effort
 FUNNEL_SIZES = {'quick': (15, 6), 'standard': (30, 12), 'complete': (60, 24)}
 CACHE_DIR = 'yt-cache'
 HOST = 'youtube.com'
@@ -91,17 +89,16 @@ def add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _keywords(goal: str) -> set[str]:
-    # '.' stays inside a token (node.js) but a sentence-ending one is not part of the word.
+    # keeps node.js; drops a sentence-ending '.'
     words = {w.rstrip('.') for w in _WORD.findall(goal.lower())} - _STOPWORDS
-    # A plural goal word ("LLMs") must still hit its singular ("LLM").
+    # plural goal word "LLMs" must hit "LLM"
     return {w[:-1] if len(w) >= PLURAL_MIN_LEN and w.endswith('s') else w for w in words}
 
 
 def _matcher(goal: str) -> Callable[[str], int]:
-    """Counts the goal's keywords a text mentions. Word-start match: "core" must not hit
-    "hardcore". A two-letter acronym in the goal ("AI") must match as a whole word, or "air"
-    would hit it."""
+    # word start: "core" must not hit "hardcore"
     patterns = [re.compile(rf'\b{re.escape(w)}') for w in _keywords(goal)]
+    # acronyms match whole word, or "air" hits "AI"
     patterns += [re.compile(rf'\b{a.lower()}\b') for a in set(_ACRONYM.findall(goal))]
     return lambda text: sum(bool(p.search(text.lower())) for p in patterns)
 
@@ -118,7 +115,6 @@ def _duration(entry: dict[str, Any]) -> float:
 
 
 def near_duplicates(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    """Same talk twice: title words overlap (Jaccard) or a Short repeats a longer video's topic."""
     wa, wb = _title_words(a), _title_words(b)
     shared = len(wa & wb)
     if not shared:
@@ -130,8 +126,7 @@ def near_duplicates(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 
 def dedupe(entries: list[dict[str, Any]], order: list[int]) -> list[int]:
-    """`order` with near-duplicates pushed behind the rest: the longer copy of a pair keeps the
-    slot, and the next candidate takes the place of the copy that lost."""
+    # longer copy keeps slot; losers move behind
     kept: list[int] = []
     losers: list[int] = []
     for i in order:
@@ -160,10 +155,7 @@ def _searchable(entry: dict[str, Any]) -> str:
 def select(
     entries: list[dict[str, Any]], goal: str, cap: int
 ) -> list[tuple[dict, float]]:
-    """Keep goal-matching videos (best first), or the first `cap` when none match.
-
-    A lone video is an explicit request, so it is never filtered.
-    """
+    # a lone video is explicit: never filtered
     if len(entries) == 1:
         return [(entries[0], 0)]
     scored = [
@@ -195,11 +187,7 @@ def blend(
     title: list[float | None],
     fun: funnel.Funnel | None,
 ) -> tuple[list[float], list[float], list[int]]:
-    """(blended score, Laya score, keyword hits) per entry.
-
-    The Laya score is the mean of the stages that judged the video, later stages weighing more.
-    A video no stage judged gets the neutral score, never 0, so the keyword share still orders it.
-    """
+    # unjudged gets neutral, never 0: keywords order
     hits = keyword_hits([fun.merged(e) if fun else e for e in entries], goal)
     laya, blended = [], []
     for i, entry in enumerate(entries):
@@ -231,12 +219,7 @@ def rank(
     fun: funnel.Funnel | None = None,
     sizes: tuple[int, int] = (0, 0),
 ) -> tuple[list[tuple[dict, float]], dict[str, Any]]:
-    """Best-first `cap` videos by Laya blended with the keyword score, plus the record of why.
-
-    Stage 1 judges every title (for a large listing, a shortlist of the best keyword and
-    embedding matches). With a funnel, the best `sizes[0]` are then re-judged on their
-    description and chapters and the best `sizes[1]` of those on caption excerpts.
-    """
+    # title, then metadata, then captions rerank best
     title, agreed = ranker.score(entries, keyword_hits(entries, goal))
     blended, laya, hits = blend(entries, goal, title, fun)
     order = sorted(range(len(entries)), key=lambda i: (-blended[i], i))
@@ -274,7 +257,6 @@ def rank(
 
 
 def _make_ranker(ctx: Ctx, args: argparse.Namespace, summary: RunSummary) -> Any:
-    """A Laya ranker, or None with one warning when Laya cannot load."""
     if args.brain != 'laya':
         return None
     try:
@@ -304,8 +286,7 @@ def cache_path(ctx: Ctx, video_id: Any) -> Path | None:
 def _keep_evidence(
     ctx: Ctx, fun: funnel.Funnel, chosen: list[tuple[dict, float]]
 ) -> None:
-    """Chosen videos keep the metadata and captions the funnel already downloaded, so ingest
-    does not fetch them twice. Everything else the funnel read is dropped with it."""
+    # cache for chosen videos: no second download
     for entry, _ in chosen:
         ev = fun.get(entry)
         path = cache_path(ctx, entry.get('id'))
@@ -322,7 +303,6 @@ def choose(
     entries: list[dict[str, Any]],
     cap: int,
 ) -> list[tuple[dict, float]]:
-    """Laya ranking when the listing exceeds the cap, keyword selection otherwise."""
     if len(entries) > cap and (ranker := _make_ranker(ctx, args, summary)):
         sizes = funnel_sizes(ctx, args)
         fun = funnel.Funnel(
@@ -371,7 +351,7 @@ def expand_seeds(ctx: Ctx, args: argparse.Namespace, summary: RunSummary) -> Non
             continue
         for entry, score in choose(ctx, args, summary, seed, entries, cap):
             uri = entry['url']
-            # Seeding a canonical watch URL would collide with the seed's own unique uri.
+            # canonical watch URL would collide with seed uri
             if uri == seed.uri and entry.get('id'):
                 uri = f'https://youtu.be/{entry["id"]}'
             ctx.store.add_unit(
@@ -386,7 +366,7 @@ def expand_seeds(ctx: Ctx, args: argparse.Namespace, summary: RunSummary) -> Non
 
 
 def _log_throttle(ctx: Ctx, exc: YtDlpError, wait: float = 0.0) -> None:
-    """Record a 429/403 so `status --json` shows it; yt-dlp never reaches the web throttle."""
+    # yt-dlp bypasses web throttle; log for status
     if exc.status:
         ctx.store.log_throttle(HOST, str(exc.status), exc.status, wait, str(exc)[:200])
 
@@ -405,10 +385,7 @@ def _fail(ctx: Ctx, unit: Unit, exc: YtDlpError, summary: RunSummary) -> None:
 def _captions_throttled(
     ctx: Ctx, unit: Unit, exc: CaptionsThrottledError, summary: RunSummary
 ) -> None:
-    """Retry once; a second consecutive subtitle 429 hands the video to ASR instead.
-
-    ASR downloads audio, a different endpoint, so it can succeed while subtitles stay throttled.
-    """
+    # second 429: ASR uses another endpoint
     if CAPTIONS_429 not in (unit.error or ''):
         _fail(ctx, unit, exc, summary)
         return
@@ -427,7 +404,7 @@ def _stills(
     cues: list[tuple[float, str]],
     summary: RunSummary,
 ) -> dict[float, str]:
-    """Frame extraction is a bonus: any failure here must not lose the transcript."""
+    # optional frames: failure must not lose transcript
     stamps = frames.frame_timestamps(info.get('chapters') or [], cues)
     if not stamps:
         return {}
@@ -495,7 +472,7 @@ def _drop_cache(ctx: Ctx, unit: Unit) -> None:
 
 
 def _fetch(ctx: Ctx, args: argparse.Namespace, unit: Unit, summary: RunSummary) -> None:
-    # The ranking funnel may already hold this video's metadata and captions.
+    # the funnel may have cached these already
     cached = _read_cache(ctx, unit)
     try:
         info = cached.get('info') or listing.video_info(unit.uri)
@@ -519,7 +496,7 @@ def _fetch(ctx: Ctx, args: argparse.Namespace, unit: Unit, summary: RunSummary) 
 def _transcribe(
     ctx: Ctx, args: argparse.Namespace, unit: Unit, summary: RunSummary
 ) -> bool:
-    """Returns False when ASR cannot run at all, so the caller stops instead of retrying."""
+    # False: ASR cannot run, caller must stop
     try:
         info = listing.video_info(unit.uri)
         with tempfile.TemporaryDirectory() as tmp:
@@ -532,7 +509,7 @@ def _transcribe(
         summary.note(f'no whisper backend installed ({exc}): run transcribe.py')
         return False
     except Exception as exc:  # noqa: BLE001 - whisper backends raise arbitrary types
-        # Not a YtDlpError: without this the run dies and the unit is re-leased forever.
+        # else run dies; unit re-leased forever
         if ctx.store.fail(unit.id, f'{type(exc).__name__}: {exc}') == 'failed':
             summary.failed += 1
         summary.note(f'transcription failed for {unit.uri}: {exc}')
@@ -554,7 +531,7 @@ def _at_page_cap(ctx: Ctx) -> bool:
 
 def _work(ctx: Ctx, args: argparse.Namespace, summary: RunSummary) -> None:
     status = 'needs_asr' if args.asr else 'pending'
-    # Counting stored videos, not this run's, keeps a resumed run inside --max-pages.
+    # count stored videos: resumes respect --max-pages
     while not ctx.over_budget() and not _at_page_cap(ctx):
         claimed = ctx.store.claim(NAME, status)
         if not claimed:
@@ -567,7 +544,7 @@ def _work(ctx: Ctx, args: argparse.Namespace, summary: RunSummary) -> None:
 
 
 def _report_waiting(ctx: Ctx, summary: RunSummary, status: str) -> None:
-    """Say so when units sit in retry backoff, else an early re-run looks like a silent no-op."""
+    # else early re-runs look like silent no-ops
     now = time.time()
     waiting = [u.next_at for u in ctx.store.units(NAME, status) if u.next_at > now]
     if waiting:

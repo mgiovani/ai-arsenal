@@ -47,7 +47,6 @@ _H1 = re.compile(r'^#\s+(.+)$', re.M)
 
 
 def add_args(parser: argparse.ArgumentParser) -> None:
-    """Add this source's flags; --slug/--base/--max-pages/--allow-private already exist."""
     parser.add_argument(
         '--brain',
         choices=['rules', 'laya'],
@@ -140,14 +139,12 @@ class _Crawl:
         )
 
     def fits_budget(self) -> bool:
-        """False when the next page, plus those in flight, would likely pass the token budget
-        (each judged at the largest size so far: a small first page such as a landing page
-        would otherwise let a whole wave of big ones through). With no page done yet there is
-        no estimate, so a single probe page runs alone first."""
+        # judge in-flight pages at largest size seen
         budget = self.ctx.token_budget
         if budget is None:
             return True
         done = self.store.counts().get('web', {}).get('done', 0) - self.dropped_web
+        # no estimate yet: probe one page alone
         if not done:
             return not self.busy
         largest = self.store.token_max('web', self.dropped)
@@ -250,20 +247,16 @@ class _Crawl:
     async def rendered(
         self, unit: Unit, res: FetchResult, reason: str, unavailable: str
     ) -> None:
-        """agent-browser for a JS shell, a 403 or a challenge page; `unavailable` is the status
-        when the browser cannot or may not produce the page.
-
-        401 and 451 never come here, and a challenge the browser cannot pass stays blocked:
-        we do not solve CAPTCHAs, logins or paywalls.
-        """
+        # never solve CAPTCHAs, logins or paywalls
         host = urlsplit(res.url).netloc
+        # callers never send 401/451 here
         state = self.net.throttle.host(host)
         if self.args.no_browser or state.tripped or state.dead:
             return self.finish_status(unit, unavailable, reason)
         async with self.browser_lock:
             try:
                 await self.net.throttle.acquire(host)
-            except HostBlockedError:  # went dead while this worker waited on the lock
+            except HostBlockedError:  # host went dead while waiting on lock
                 return self.finish_status(unit, unavailable, reason)
             rendered = None
             try:
@@ -280,7 +273,7 @@ class _Crawl:
         return None
 
     async def browsable(self, final_url: str) -> bool:
-        """The page the browser ended on passes the same SSRF and robots gates as any fetch."""
+        # browser's final URL passes same SSRF/robots gates
         try:
             await self.net.check(final_url)
         except SSRFError:
@@ -310,7 +303,6 @@ class _Crawl:
         return self._scorers[scope]
 
     def follow(self, unit: Unit, res: FetchResult, title: str | None) -> None:
-        """Feed the BFS frontier, or promote the listed pages this page links to."""
         found = crawl_scope(self.store, unit.uri)
         if found is None:
             return

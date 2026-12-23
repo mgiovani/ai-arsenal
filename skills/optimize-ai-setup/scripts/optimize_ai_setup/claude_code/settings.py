@@ -1,5 +1,4 @@
-"""CC-STALE-ENV, CC-TOOLSEARCH-OFF, CC-OBSERVABILITY: settings.json/env checks
-that need no session log, only the allowlisted keys they name explicitly."""
+# Reads only explicitly allowlisted settings keys.
 
 from __future__ import annotations
 

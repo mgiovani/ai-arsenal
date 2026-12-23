@@ -1,7 +1,4 @@
-"""Tests for anything-to-skill web ingest: throttle, robots, discovery, fetch, run.
-
-All network traffic goes to a local http.server; agent-browser is never launched.
-"""
+# Local http.server only; agent-browser never launches.
 
 # ruff: noqa: PLR2004 - status codes and counts are the assertions here, not magic numbers
 
@@ -87,8 +84,7 @@ def page(title: str, body: str = '', links: tuple[str, ...] = (), nav: str = '')
 
 
 class Site:
-    """A scriptable local HTTP site. routes[path] is a Response, a list (consumed in
-    order, last one repeats) or a callable(request headers) -> Response."""
+    # Route lists: consumed in order, last repeats.
 
     def __init__(self) -> None:
         self.routes: dict[str, Any] = {}
@@ -707,8 +703,7 @@ def budget_site(site: Site) -> None:
 def test_dropped_pages_do_not_count_against_the_crawl_budget(
     site: Site, ctx: Ctx, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression: 55k of 190k stored tokens were user-dropped pages, yet they stopped the
-    crawl at the 200k standard budget with 1239 pages still pending."""
+    # Regression: user-dropped pages consumed the crawl budget.
     budget_site(site)
     monkeypatch.setitem(EFFORT_BUDGET, 'standard', 3000)
     dropped = big_dropped_page(ctx)
@@ -772,8 +767,7 @@ def test_rules_scorer_keeps_chrome_paths_the_goal_asks_for() -> None:
 
 
 def test_rules_scorer_weighs_goal_terms_by_rarity_and_stems_plurals() -> None:
-    """A term in most candidate URLs ('sql' on a SQL docs site) must not decide the order;
-    the rare terms do, and 'indexing' meets 'indexes'."""
+    # 'sql' is everywhere here; rare terms decide.
     scorer = frontier.RulesScorer('psql SQL indexing query performance', '/docs/')
     names = [f'sql-cmd{i}' for i in range(40)]
     names += ['performance-tips', 'indexes-types', 'psql-tricks', 'unrelated-page']
@@ -801,8 +795,7 @@ def test_extract_links_absolute_deduped_with_heading_context() -> None:
 
 
 def test_extract_links_keeps_the_named_anchor_over_the_nav_bar_one() -> None:
-    """Regression: first-wins scored a page's link to its next chapter as 'Next' (nav bar)
-    and lost 'Using EXPLAIN' (contents)."""
+    # Regression: first-wins kept the nav-bar 'Next'.
     html = (
         '<a href="/d/using-explain.html">Next</a>'
         '<ul><li><a href="/d/using-explain.html">14.1. Using EXPLAIN</a></li></ul>'
@@ -1072,8 +1065,7 @@ def test_sitemap_ranking_prefers_pages_near_the_seed_page(site: Site, ctx: Ctx) 
 def test_sitemap_ranking_puts_rare_goal_terms_before_the_ubiquitous_one(
     site: Site, ctx: Ctx
 ) -> None:
-    """Regression: with 'sql' in most URLs and the seed on psql, the order was the sql-*
-    pages and seed-neighbours while performance-tips was never reached."""
+    # Regression: ubiquitous 'sql' buried performance-tips.
     ctx.goal = 'best practices for psql, SQL, indexing and query performance'
     site.text('/robots.txt', PLAIN_ROBOTS)
     sql_pages = [f'/d/sql-{n}.html' for n in 'abcdefghijklmnopqrstuvwxyz']
@@ -1107,8 +1099,7 @@ def test_sitemap_ranking_puts_rare_goal_terms_before_the_ubiquitous_one(
 def test_crawl_brain_reranks_pending_sitemap_pages_ranked_by_rules(
     site: Site, ctx: Ctx, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression: discover-only ran with rules, and the later --brain laya crawl found no
-    pending seed, so Laya never ranked anything and web.sitemap_rank was never written."""
+    # Regression: Laya never ranked rules-discovered pending seeds.
     monkeypatch.setattr(discover, 'make_scorer', lambda *_a, **_k: BoostZzz())
     site.text('/robots.txt', PLAIN_ROBOTS)
     site.text(
@@ -1178,8 +1169,7 @@ def by_priority(ctx: Ctx, site: Site) -> list[str]:
 def test_brain_laya_breaks_rules_ties_but_cannot_outweigh_a_rules_lead(
     site: Site, ctx: Ctx, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression: Laya's score was added to the rules score, so its 0.94 for an off-goal
-    page outweighed rules' whole spread and buried the pages that matched the goal."""
+    # Regression: Laya's score swamped the rules lead.
     monkeypatch.setattr(discover, 'make_scorer', lambda *_a, **_k: BoostZzz())
     site.text('/robots.txt', PLAIN_ROBOTS)
     site.text(
@@ -1651,8 +1641,7 @@ def test_discover_only_queues_pages_without_fetching_them(site: Site, ctx: Ctx) 
 def test_crawl_fetches_a_page_linked_from_a_relevant_page_before_ranked_filler(
     site: Site, ctx: Ctx
 ) -> None:
-    """Regression: using-explain has no goal word in its URL, so it sat behind every page
-    that has one and was never fetched, though performance-tips links straight to it."""
+    # Regression: URL without goal words never fetched.
     fillers = [f'/docs/filler-{n:02}.html' for n in range(25)]
     site.text('/robots.txt', PLAIN_ROBOTS)
     site.text(
@@ -1682,7 +1671,7 @@ def test_crawl_fetches_a_page_linked_from_a_relevant_page_before_ranked_filler(
 def add_listed(
     ctx: Ctx, host: str, scope: str, n: int, key: str = 'sitemap'
 ) -> list[str]:
-    """n pending listed pages in rank order, priorities as discovery leaves them."""
+    # Priorities mimic what discovery leaves.
     uris = [f'http://{host}{scope}page{i:02}.html' for i in range(n)]
     for i, uri in enumerate(uris):
         ctx.store.add_unit('web', uri, priority=10 - i * 0.01, hint={key: True})
@@ -1994,7 +1983,7 @@ def test_browser_plain_failure_is_not_retried_headed(
 
 
 def test_cli_imports_without_web_dependencies() -> None:
-    # Stdlib-only shims (a2s.py, ingest_local.py) must not import the crawler's packages.
+    # Stdlib shims must not import crawler packages.
     code = (
         'import sys\n'
         "for m in ('curl_cffi', 'defusedxml', 'protego', 'trafilatura'):\n"

@@ -26,7 +26,7 @@ _SENTENCE_END = re.compile(r'(?<=[.!?])\s+')
 _ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s')
 _TITLE = re.compile(r'^# +(.+?)\s*$', re.M)
 _MD_NOISE = re.compile(r'\[([^\]]*)\]\([^)]*\)|[*_]{1,2}|^[>\s*-]+|^\d+[.)]\s+', re.M)
-# Words that mark a rule, a limit or a trap: the things a model does not already know.
+# rule, limit and trap words: model-unknown facts
 _SIGNAL = re.compile(
     r'\b(?:must|never|always|only|defaults?|unless|warning|caution|deprecated|instead|'
     r"avoid|cannot|can't|requires?|required|beware|otherwise|limit(?:ed|s)?|at most|"
@@ -53,10 +53,6 @@ def add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def prose_sentences(text: str) -> list[str]:
-    """Sentences outside code fences, headings and tables, with markdown noise stripped.
-
-    Wrapped lines of one paragraph or list item are joined before splitting.
-    """
     paragraphs: list[list[str]] = [[]]
     fence = ''
     for line in text.splitlines():
@@ -81,7 +77,6 @@ def prose_sentences(text: str) -> list[str]:
 
 
 def score_sentence(sentence: str, keywords: set[str]) -> float:
-    """Higher for goal terms, rules and limits, and concrete technical detail; negative for filler."""
     words = len(sentence.split())
     if words < MIN_WORDS or words > MAX_WORDS or _GENERIC.match(sentence):
         return -1.0
@@ -94,7 +89,6 @@ def score_sentence(sentence: str, keywords: set[str]) -> float:
 
 
 def distinctive(text: str, keywords: set[str], budget: int) -> list[str]:
-    """The best-scoring sentences that fit `budget` tokens, back in reading order."""
     ranked = sorted(
         (
             (score_sentence(s, keywords), i, s)
@@ -114,7 +108,6 @@ def distinctive(text: str, keywords: set[str], budget: int) -> list[str]:
 
 
 def digest(text: str, keywords: set[str], budget: int) -> str:
-    """Headings, the most useful code blocks and the most distinctive sentences of one page."""
     title = _TITLE.search(text)
     names = ([title.group(1)] if title else []) + real_headings(text)
     heads = '; '.join(h[:60] for h in names[:MAX_HEADINGS])
@@ -195,7 +188,6 @@ def build(ws: Workspace, source: Path, goal: str, name: str, budget: int) -> str
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py compact-brief`: write compact-brief.md (~10k tokens) from the emitted skill."""
     emitted = _skill_dir(ws, None)
     source = layout.original_dir(ws, emitted)
     if not (source / 'references' / 'SOURCES.md').is_file():

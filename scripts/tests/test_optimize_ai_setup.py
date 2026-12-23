@@ -1,11 +1,4 @@
-"""Unit tests for the optimize-ai-setup evidence collector.
-
-The collector lives in ``skills/optimize-ai-setup/scripts/optimize_ai_setup/``,
-a real package one level under the hyphenated skill dir. Tests put its
-``scripts/`` parent on ``sys.path`` and import it normally -- the hyphen only
-blocks importing ``collect.py``'s directory itself, not a package nested
-inside it.
-"""
+# Hyphenated skill dir: import via sys.path.
 
 import json
 import os
@@ -157,8 +150,7 @@ def test_empty_home_reports_no_harness_and_does_not_crash(
 def test_claude_code_transcript_dedupe_rebuilds_dup_and_startup(home: Path) -> None:
     project_dir = home / '.claude' / 'projects' / 'testproj'
 
-    # Session A: duplicated usage line for the startup request (must dedupe by
-    # requestId), then a model-switch rebuild.
+    # Session A: duplicate requestId, then model switch.
     session_a = [
         {
             'type': 'attachment',
@@ -175,7 +167,7 @@ def test_claude_code_transcript_dedupe_rebuilds_dup_and_startup(home: Path) -> N
             ts='2026-09-01T10:00:00Z',
             usage={'input_tok': 100, 'write_1h': 25000, 'read_tok': 5000},
         ),
-        # Exact duplicate of the request above: same requestId, must not double count.
+        # Same requestId: must not double count.
         _usage_line(
             request_id='req-1',
             meta=OPUS_HIGH_2280,
@@ -191,7 +183,7 @@ def test_claude_code_transcript_dedupe_rebuilds_dup_and_startup(home: Path) -> N
     ]
     _write_jsonl(project_dir / 'session-a.jsonl', session_a)
 
-    # Session B: idle-gap rebuild (same model/effort/version, gap > 300s TTL).
+    # Session B: idle gap beyond 300s TTL.
     session_b = [
         _usage_line(
             request_id='req-3',
@@ -399,8 +391,7 @@ def test_codex_skills_excludes_disabled_config_entries(home: Path) -> None:
 
     codex_dir = home / '.codex'
     codex_dir.mkdir(parents=True)
-    # foo is disabled by its exact SKILL.md path; baz by its folder, given as
-    # a ~-relative path -- both forms the collector must accept.
+    # Both disabled-path forms: SKILL.md and ~/folder.
     foo_skill_md = skills_dir / 'foo' / 'SKILL.md'
     (codex_dir / 'config.toml').write_text(
         f"""
@@ -442,14 +433,13 @@ def test_secrets_never_leak_and_inline_secret_finding_fires(
     }
     (project / '.mcp.json').write_text(json.dumps(mcp_config), encoding='utf-8')
 
-    # ~/.claude.json mcpServers env: only server *names* may ever be read, never
-    # the env values, so this secret must never surface either.
+    # Only server names may be read, never env.
     claude_json = {
         'mcpServers': {'homeserver': {'env': {'API_KEY': 'sk-ant-HOMESECRET111'}}}
     }
     (home / '.claude.json').write_text(json.dumps(claude_json), encoding='utf-8')
 
-    # ~/.cursor/mcp.json headers: same rule, at a different config path/harness.
+    # Same rule for headers: never surface.
     cursor_dir = home / '.cursor'
     cursor_dir.mkdir()
     cursor_mcp = {
@@ -522,8 +512,7 @@ def test_startup_attribution_excludes_attachments_after_first_request(
             ts='2026-09-01T10:00:00Z',
             usage={'input_tok': 100, 'write_1h': 1000, 'read_tok': 100},
         ),
-        # This delta happens AFTER the session's first main-thread request, so
-        # it must not be attributed to startup context.
+        # After first request: not startup context.
         {
             'type': 'attachment',
             'isSidechain': False,
@@ -550,14 +539,7 @@ def test_startup_attribution_excludes_attachments_after_first_request(
 
 
 def test_hook_stdout_fallback_does_not_overcount_sessionstart(home: Path) -> None:
-    # Reproduces a real overcount: two hooks fire on the same SessionStart
-    # event. Hook A (e.g. ponytail) prints its real ~5.2K-char context
-    # straight into `content`. Hook B's real output is oversized, so Claude
-    # Code empties its `content` and reports the actual injected text (a
-    # small persisted-output placeholder) as a separate hook_additional_context
-    # attachment -- but hook B's own `stdout` still holds its full, un-injected
-    # raw process output. Falling back to `stdout` when `content` is empty
-    # counted that raw output as if it were injected context.
+    # Empty content: counting stdout overcounts injected context.
     project_dir = home / '.claude' / 'projects' / 'testproj'
     ponytail_chars = 5200
     raw_stdout_chars = 120_000
@@ -1070,8 +1052,7 @@ def test_nested_dict_walks_tolerate_non_dict_intermediates(
     project = tmp_path / 'project'
     project.mkdir()
 
-    # codex.py: the payload/info chain in two JSONL walkers, and mcp_servers
-    # in check_codex_mcp.
+    # Covers codex.py JSONL walkers and check_codex_mcp.
     codex_dir = home / '.codex'
     today = datetime.now(tz=UTC)
     session_dir = (

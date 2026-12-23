@@ -45,7 +45,6 @@ def add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def code_blocks(text: str) -> Iterator[tuple[int, str, str]]:
-    """(line, info string, body) per fenced block."""
     fence = ''
     start, info, body = 0, '', []
     for n, line in enumerate(text.split('\n'), 1):
@@ -68,7 +67,6 @@ def code_blocks(text: str) -> Iterator[tuple[int, str, str]]:
 
 
 def corpus_lines(store: Store) -> set[str]:
-    """Every whitespace-collapsed line of every finished unit."""
     lines: set[str] = set()
     for unit in store.units(status='done'):
         if unit.kind != 'seed' and unit.md_path:
@@ -79,10 +77,7 @@ def corpus_lines(store: Store) -> set[str]:
 
 
 def _lines_verbatim(body: str, lines: set[str]) -> bool:
-    """A block trimmed or spliced from source code: every code line exists in the corpus.
-
-    Comment-only and punctuation-only lines are exempt, but at least one real code line must match.
-    """
+    # comment/punctuation lines exempt; need one code line
     matched = False
     for raw in body.split('\n'):
         line = ' '.join(raw.split())
@@ -225,7 +220,6 @@ def _hub(text: str, expected: str) -> list[Finding]:
 
 
 def _evals(tree: dict[str, str], frozen: str | None) -> list[Finding]:
-    """The compact skill carries exactly the frozen evals, and none of them grades file reads."""
     raw = tree.get('evals/evals.json')
     if raw is None:
         return [Finding('evals-missing', 'evals/evals.json is missing', None, 'hard')]
@@ -306,7 +300,6 @@ def _laya(root: Path, store: Store) -> list[Finding]:
 
 
 def check(ws: Workspace, root: Path, *, laya: bool = False) -> dict[str, Any]:
-    """Findings, token sizes and a hard/warn count for a staged compact skill."""
     rows: list[dict[str, Any]] = []
 
     def add(rel: str, findings: list[Finding]) -> None:
@@ -436,7 +429,6 @@ def _report(
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py compact-verify`: gate the staged compact skill; non-zero on hard fails."""
     root = Path(args.dir).expanduser().resolve() if args.dir else ws.compact_dir
     if not root.is_dir():
         print(

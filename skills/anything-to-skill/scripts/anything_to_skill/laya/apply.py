@@ -22,7 +22,7 @@ def _drop_blocker(
         return 'effort is complete, every page is kept'
     if judgment['on_topic']['conf'] < tau:
         return f'confidence {judgment["on_topic"]["conf"]:.2f} is below {tau}'
-    # A missing keyword count means unknown, so it blocks the drop.
+    # unknown keyword count blocks the drop
     if judgment.get('kw', 1) > 0:
         return 'goal keywords appear on the page'
     return None
@@ -38,11 +38,7 @@ def apply_rules(
     agreement: float | None = 1.0,
     tau: float = DEFAULT_TAU,
 ) -> dict[str, Any]:
-    """Turn raw per-unit judgments into judge.json under the deterministic apply rules.
-
-    A judgment is {question: {'label', 'conf'}} for each question whose two option orders
-    agreed, plus 'disagree' (question names that did not) and 'kw' (goal keyword hits).
-    """
+    # judgment: agreed answers, 'disagree' names, 'kw' hits
     known = {u.id for u in units}
     out: dict[str, Any] = {
         'version': 1,

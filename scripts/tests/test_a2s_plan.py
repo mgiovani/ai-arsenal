@@ -1,5 +1,3 @@
-"""Unit tests for anything-to-skill planning: hints, priority, packing, tree, brief."""
-
 import argparse
 import json
 import re
@@ -58,7 +56,7 @@ STANDARD_BUDGET = 200_000
 
 
 def prose(n_tokens: int, seed: str = 'alpha') -> str:
-    """Paragraphs of ~n_tokens filler, blank-line separated so they can split."""
+    # Blank lines let the paragraphs split.
     para = f'{seed} sentence about the topic and how it behaves in practice. ' * 6
     count = max(1, n_tokens * 4 // len(para))
     return '\n\n'.join(f'{para}{i}' for i in range(count))

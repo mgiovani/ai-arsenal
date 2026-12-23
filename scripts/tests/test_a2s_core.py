@@ -1,5 +1,3 @@
-"""Unit tests for anything-to-skill core: store, sanitize, ssrf, detect, cli."""
-
 import io
 import json
 import subprocess

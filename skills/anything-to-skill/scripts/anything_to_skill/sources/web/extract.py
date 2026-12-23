@@ -6,21 +6,19 @@ from urllib.parse import urldefrag, urljoin, urlsplit
 from anything_to_skill.core.store import Store
 
 BOILERPLATE_KEY = 'web.boilerplate'
-MIN_FENCE = 3  # shortest run that still counts as a code line
+MIN_FENCE = 3  # shortest line length counted as prose
 EDGE_HEAD = 3  # leading prose lines checked for site banners
 EDGE_TAIL = 8  # trailing prose lines checked for footers
-# a linked banner may sit on far fewer pages than a plain one
+# linked banners repeat on far fewer pages
 LINKED_EDGE_THRESHOLD = 0.05
 LINKED_EDGE_MIN_PAGES = 3
 MAX_STRIP_PASSES = 3
-NAV_TEXT_MAX = (
-    120  # plain text allowed around the links of a one-line nav bar (chapter titles)
-)
+NAV_TEXT_MAX = 120  # room for chapter titles in nav bars
 SHELL_TEXT_MAX = 200
 BLOCKED_TEXT_MAX = 3000
 _PRE = re.compile(r'<pre[\s>]', re.I)
 _NAMES = r'(?:docContent|doc-content|main-content|markdown-body|md-content|content|main)'
-# Tiers in priority order; the first tier with a hit supplies the content container.
+# priority order: first matching tier wins
 _CONTAINERS = [
     re.compile(r'<(main|article)\b[^>]*>', re.I),
     re.compile(r'<(div|section)\b[^>]*\brole="main"[^>]*>', re.I),
@@ -50,12 +48,11 @@ def visible_text(html: str) -> str:
 
 
 def is_js_shell(html: str) -> bool:
-    """A near-empty document that ships scripts: the content is rendered client-side."""
     return len(visible_text(html)) < SHELL_TEXT_MAX and '<script' in html.lower()
 
 
 def is_blocked(text: str) -> bool:
-    """A short challenge/denial page; long pages may merely mention a captcha."""
+    # long pages may merely mention a captcha
     plain = visible_text(text)
     return len(plain) < BLOCKED_TEXT_MAX and bool(_BLOCKED.search(plain))
 
@@ -74,7 +71,6 @@ def _title(html: str, md: str) -> str | None:
 
 
 def content_container(html: str) -> str:
-    """The main content element, found by tag/role/id/class hints; the whole page if none."""
     for pattern in _CONTAINERS:
         if m := pattern.search(html):
             tag = re.compile(rf'<{m.group(1)}\b|</{m.group(1)}\s*>', re.I)
@@ -105,11 +101,7 @@ def _via_html_to_markdown(html: str, url: str) -> str:
 
 
 def resolve_links(md: str, url: str) -> str:
-    """Make links absolute and unwrap same-page links (heading permalinks, in-page anchors).
-
-    Done here rather than by trafilatura, which resolves `../x/` against the wrong base.
-    Fenced code is left alone.
-    """
+    # trafilatura resolves `../x/` against the wrong base
     page = urldefrag(url)[0]
 
     def fix(m: re.Match[str]) -> str:
@@ -126,7 +118,6 @@ def resolve_links(md: str, url: str) -> str:
 
 
 def to_markdown(html: str, url: str) -> tuple[str, str | None]:
-    """Return (markdown, title); trafilatura first, html-to-markdown when code fences are lost."""
     import trafilatura  # noqa: PLC0415 - lazy heavy dep
 
     md = (
@@ -142,6 +133,7 @@ def to_markdown(html: str, url: str) -> tuple[str, str | None]:
         )
         or ''
     ).strip()
+    # trafilatura can lose code fences
     if not md or len(_PRE.findall(html)) > _fences(md):
         alt = _via_html_to_markdown(html, url)
         if len(alt) >= len(md) // 2 or not md:
@@ -151,8 +143,7 @@ def to_markdown(html: str, url: str) -> tuple[str, str | None]:
 
 
 def _key(line: str) -> str:
-    """A line's identity for repetition: link targets ignored, so a per-page 'report an issue'
-    link still counts as the same footer line."""
+    # link targets ignored: they differ per page
     return _LINK_TARGET.sub('](_)', line.strip())
 
 
@@ -162,16 +153,11 @@ def find_boilerplate(
     min_docs: int = 5,
     edge_threshold: float = 0.3,
 ) -> tuple[set[str], set[str]]:
-    """(anywhere, edge) line keys of one host's pages that are boilerplate.
-
-    A prose line is boilerplate when it is on more than `threshold` of the pages, or, within
-    the first EDGE_HEAD / last EDGE_TAIL prose lines (banners, footers), on at least
-    `edge_threshold` of them. Headings and fenced code are exempt (a `}` or `## Parameters`
-    legitimately repeats).
-    """
     if len(docs) < min_docs:
         return set(), set()
+    # headings and fences repeat legitimately: exempt
     anywhere: Counter[str] = Counter()
+    # banners/footers sit at edges: lower threshold
     edges: Counter[str] = Counter()
     for md in docs.values():
         lines = _prose_lines(md)
@@ -184,8 +170,7 @@ def find_boilerplate(
 
 
 def _edge_repeated(key: str, pages: int, total: int, threshold: float) -> bool:
-    """A linked line (a release banner) is site-wide on far fewer pages than a plain one:
-    the extractor keeps it only where the page markup happens to place it inside the content."""
+    # extractor only sometimes keeps banners: lower bar
     if pages / total >= threshold:
         return True
     return (
@@ -198,7 +183,6 @@ def _edge_repeated(key: str, pages: int, total: int, threshold: float) -> bool:
 def remove_boilerplate(
     docs: dict[int, str], anywhere: set[str], edge: set[str]
 ) -> dict[int, str]:
-    """The documents that change once the given lines are dropped; edge lines only at an edge."""
     if not anywhere and not edge:
         return {}
     out = {}
@@ -218,8 +202,7 @@ def remove_boilerplate(
 
 
 def _collapse_blanks(lines: list[str]) -> str:
-    """Join lines, squeezing 3+ newlines to 2 outside fenced code (a code sample's own blank
-    runs are content)."""
+    # blank runs inside code are content
     out, in_fence, blanks = [], False, 0
     for line in lines:
         if line.lstrip().startswith('```'):
@@ -241,8 +224,7 @@ def _nav_anchors(line: str) -> int:
 
 
 def _nav_items(lines: list[str]) -> list[range]:
-    """Line ranges that are page navigation: a table with two or more Prev/Up/Next/Home links
-    (its title row repeats the page heading), or a one-line bar of such links plus a few words."""
+    # a nav table's title row repeats heading
     items, in_fence, i = [], False, 0
     while i < len(lines):
         line = lines[i].strip()
@@ -270,8 +252,7 @@ def _nav_items(lines: list[str]) -> list[range]:
 
 
 def strip_nav(md: str) -> str:
-    """Drop Prev/Up/Next/Home navigation near the top or bottom of a page, plus the rule that
-    separated it from the content. Judged per page, so no repetition threshold is needed."""
+    # per page, so no repetition threshold needed
     lines = md.splitlines()
     items = _nav_items(lines)
     nav = {i for item in items for i in item}
@@ -294,27 +275,22 @@ def strip_nav(md: str) -> str:
 
 
 def strip_host_boilerplate(store: Store) -> int:
-    """Drop repeated nav/banner/footer lines, judged per host over every stored page (not just
-    this run's, so multi-site workspaces are covered); returns pages changed.
-
-    The lines found are remembered in the workspace meta and always re-applied: once a few
-    pages are stripped they no longer look repeated, so a later run (or a page fetched after
-    the others) would otherwise keep them. Idempotent, so the planner can call it again."""
     by_host: dict[str, dict[int, str]] = {}
     original: dict[int, str] = {}
+    # all stored pages, covering multi-site workspaces
     for unit in store.units(source='web', status='done'):
         if unit.md_path:
             host = urlsplit(unit.uri).netloc.lower()
             original[unit.id] = store.read_markdown(unit.id)
             by_host.setdefault(host, {})[unit.id] = strip_nav(original[unit.id])
+    # remembered: stripped lines stop looking repeated
     known = store.get_meta(BOILERPLATE_KEY, {})
     changed = 0
     for host, host_docs in by_host.items():
         docs = dict(host_docs)
         anywhere = set(known.get(host, {}).get('anywhere', []))
         edge = set(known.get(host, {}).get('edge', []))
-        # Stripping shifts lines into the head/tail windows, so a line can become an edge
-        # repeat only after a pass; iterate until stable to stay idempotent.
+        # stripping shifts lines into edges; iterate
         for _ in range(MAX_STRIP_PASSES):
             found_anywhere, found_edge = find_boilerplate(docs)
             anywhere |= found_anywhere
@@ -336,8 +312,7 @@ def _edge(lines: list[str]) -> list[str]:
 
 
 def _is_prose(line: str) -> bool:
-    """Table rows (header and separator repeat on every table) and horizontal rules are
-    structure, never boilerplate."""
+    # table rows and rules repeat; never boilerplate
     return (
         len(line) >= MIN_FENCE
         and not line.startswith(('#', '|'))

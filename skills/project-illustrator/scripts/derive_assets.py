@@ -2,10 +2,6 @@
 # requires-python = ">=3.10"
 # dependencies = ["pillow>=10"]
 # ///
-"""Derive social card, circular thumbnail, avatar and favicons from a master image.
-
-Usage: uv run derive_assets.py MASTER OUT_DIR [--focus X,Y] [--only NAME ...]
-"""
 
 from __future__ import annotations
 
@@ -14,6 +10,12 @@ import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+
+USAGE = """\
+Derive social card, circular thumbnail, avatar and favicons from a master image.
+
+Usage: uv run derive_assets.py MASTER OUT_DIR [--focus X,Y] [--only NAME ...]
+"""
 
 # name -> (width, height, circular)
 TARGETS: dict[str, tuple[int, int, bool]] = {
@@ -30,7 +32,6 @@ def crop_box(
     target: tuple[int, int],
     focus: tuple[float, float] = (0.5, 0.5),
 ) -> tuple[int, int, int, int]:
-    """Largest target-aspect box centered on focus, clamped inside the image."""
     w, h = size
     tw, th = target
     cw, ch = (w, round(w * th / tw)) if w * th <= h * tw else (round(h * tw / th), h)
@@ -48,7 +49,6 @@ def circle_mask(size: int, scale: int = 4) -> Image.Image:
 def derive(
     img: Image.Image, name: str, focus: tuple[float, float] = (0.5, 0.5)
 ) -> tuple[Image.Image, str | None]:
-    """Return (image, warning or None) for one named target."""
     tw, th, circular = TARGETS[name]
     box = crop_box(img.size, (tw, th), focus)
     region = img.crop(box)
@@ -62,7 +62,7 @@ def derive(
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=USAGE.splitlines()[0])
     p.add_argument('master', type=Path)
     p.add_argument('out_dir', type=Path)
     p.add_argument('--focus', default='0.5,0.5', help='focal point X,Y as 0-1 fractions')

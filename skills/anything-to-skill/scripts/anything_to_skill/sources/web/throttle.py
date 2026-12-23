@@ -12,18 +12,18 @@ ROBOTS_TTL_S = 86400
 MAX_WAIT_S = 300.0
 BLOCK_STATUSES = (429, 403)
 THROTTLE_STATUSES = (429, 503)
-# Statuses that say nothing about the host's mood (missing pages are normal in a crawl).
+# 404/410 are normal in crawls, not throttling
 HEALTHY_ERRORS = (404, 410)
 
 LogFn = Callable[..., None]
 
 
 class HostBlockedError(Exception):
-    """The circuit breaker gave up on this host: a probe after the cooldown was refused too."""
+    # breaker: the post-cooldown probe was refused too
+    pass
 
 
 def parse_retry_after(value: str | None, now: float | None = None) -> float | None:
-    """Retry-After as seconds, from either a delta-seconds or an HTTP-date value."""
     if not value:
         return None
     value = value.strip()
@@ -52,17 +52,11 @@ class _Host:
 
 
 class HostThrottle:
-    """Per-host politeness: AIMD concurrency, jittered delay, Retry-After, circuit breaker.
-
-    `floor` is the minimum inter-request delay in seconds and also scales the
-    backoff base, so one knob (--min-delay) slows or speeds everything together.
-    Only events worth showing (backoff, breaker) go to `log`, not every request.
-    """
-
     def __init__(
         self,
         log: LogFn | None = None,
         *,
+        # floor also scales backoff: one speed knob
         floor: float = 1.0,
         start: int = 2,
         ceiling: int = 4,
@@ -115,7 +109,7 @@ class HostThrottle:
         h.next_ok = max(h.next_ok, now + gap)
 
     def release(self, host: str, status: int, retry_after: float | None = None) -> None:
-        """Report a finished request; status 0 means a network error (neutral)."""
+        # status 0 = network error (neutral)
         h = self.host(host)
         h.inflight = max(0, h.inflight - 1)
         now = self.clock()
@@ -166,12 +160,7 @@ class HostThrottle:
 
 
 class RobotsCache:
-    """robots.txt per origin, cached 24h.
-
-    A 5xx or a network error means disallow all; any 4xx means no rules (RFC 9309).
-    protego does the matching, so `*`/`$` wildcards and longest-match hold on every
-    supported Python, unlike urllib's parser.
-    """
+    # protego, not urllib: wildcards and longest-match
 
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
@@ -182,7 +171,7 @@ class RobotsCache:
         return entry is not None and self._clock() - entry[0] < ROBOTS_TTL_S
 
     def load(self, origin: str, status: int | None, body: str = '') -> Protego:
-        """Record a robots.txt fetch result; status None means the request failed."""
+        # RFC 9309: 5xx/network disallow all; 4xx allow
         if status == HTTPStatus.OK:
             rules = Protego.parse(body)
         elif status is None or status >= HTTPStatus.INTERNAL_SERVER_ERROR:

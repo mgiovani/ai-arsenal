@@ -1,5 +1,3 @@
-"""Unit tests for anything-to-skill's Laya integration, run against a fake router."""
-
 import argparse
 import hashlib
 import json
@@ -42,11 +40,7 @@ PAIR = 2
 
 
 class FakeRouter:
-    """Answers each choice question from a policy(state, question) -> preferred option.
-
-    The policy returns an option's description text (an order-independent model), a
-    label such as 'A' (a position-biased model), or None (uniform).
-    """
+    # Policy returns description, label, or None (uniform).
 
     def __init__(self, policy: Policy) -> None:
         self.policy = policy
@@ -622,7 +616,7 @@ def test_channel_ranking_judges_keyword_hits_even_when_embeddings_miss_them(
     assert not any('TypeScript' in t for t in titles)
     assert 0 < record['judged'] < len(entries)
     assert all(row['laya'] > 0 for row in record['chosen'] + record['skipped'])
-    # every candidate is one neutral two-option question, in both orders
+    # Neutral two-option questions, asked in both orders.
     assert all(len(q['criteria']) == PAIR for _, qs in router.calls for q in qs.values())
     assert len(router.calls) == 2 * record['judged']
 
@@ -668,7 +662,7 @@ def test_router_load_hides_the_uncalibrated_bucket_warning_only(
 
 
 def test_rank_blends_keywords_and_records_chosen_and_skipped(fake: Install) -> None:
-    fake(lambda _s, _q: None)  # a model with no opinion: keywords must still order
+    fake(lambda _s, _q: None)  # No model opinion: keywords must still order.
     ranker = brain.LayaVideoRanker('g')
     chosen, record = yt_run.rank(VIDEOS, 'B-tree index', 1, ranker)
     assert [e['id'] for e, _ in chosen] == ['b']
@@ -799,7 +793,7 @@ PASSAGE = (
 
 
 def support_policy(state: str, q: dict[str, Any]) -> str | None:
-    """Ideal model, negation-aware: claim and passage must agree on 'not'."""
+    # Ideal model: 'not' must agree across both.
     if q['criteria'] and 'passage' in next(iter(q['criteria'].values())).lower():
         claim, _, passage = state.partition('\nPassage: ')
         same = (' not ' in claim) == (' not ' in passage)
@@ -919,7 +913,7 @@ def test_a_supporting_chunk_among_the_nearest_three_clears_the_sentence(
         '---\nname: x\n---\n\n# Hub\n\n'
         'Autovacuum runs automatically on every table in the database.\n',
     )
-    # equal vectors: the nearest chunks come back in corpus order, a wrong one first
+    # Equal vectors: corpus order, wrong one first.
     monkeypatch.setattr(
         client, 'embed_fn', lambda: lambda texts: [[1.0, 0.0]] * len(texts)
     )

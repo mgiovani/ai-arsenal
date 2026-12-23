@@ -1,5 +1,3 @@
-"""What counts as mirror versus authored inside an emitted skill, and its token sizes."""
-
 from pathlib import Path
 
 from anything_to_skill.core.tokens import count
@@ -14,7 +12,6 @@ MAX_HUB_LINES = 150
 
 
 def read_tree(root: Path) -> dict[str, str]:
-    """Text of every markdown and JSON file under `root`, keyed by posix path."""
     return {
         p.relative_to(root).as_posix(): p.read_text('utf-8')
         for p in sorted(root.rglob('*'))
@@ -23,7 +20,6 @@ def read_tree(root: Path) -> dict[str, str]:
 
 
 def is_mirror(rel: str) -> bool:
-    """A reference page copied from a source, as opposed to authored or generated files."""
     return (
         rel.startswith('references/')
         and rel.endswith('.md')
@@ -43,5 +39,4 @@ def sizes(tree: dict[str, str]) -> dict[str, int]:
 
 
 def original_dir(ws: Workspace, emitted: Path) -> Path:
-    """The full emitted skill: its backup once a compaction was applied, else the live directory."""
     return ws.full_dir if ws.full_dir.is_dir() else emitted

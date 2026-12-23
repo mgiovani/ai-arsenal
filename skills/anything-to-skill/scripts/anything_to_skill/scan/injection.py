@@ -35,7 +35,7 @@ _COMPILED = {rule: re.compile(rx, re.IGNORECASE) for rule, rx in _PATTERNS.items
 
 
 def scan(text: str) -> list[Finding]:
-    """Prompt-injection phrase heuristics; hard by default, callers downgrade for references."""
+    # hard by default; callers downgrade for references
     found = [
         Finding(
             f'injection:{rule}',

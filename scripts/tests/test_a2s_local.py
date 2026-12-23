@@ -1,5 +1,3 @@
-"""Tests for the anything-to-skill local source (walk, pass-through, docling chain)."""
-
 import argparse
 import importlib.util
 import json
@@ -391,7 +389,7 @@ class TestShimEntryPoints:
             store.add_unit('local', str(DOCS.resolve()), kind='seed', priority=100)
         argv = ['--slug', 't', '--base', str(ws.dir.parent), '--max-pages', '2']
         assert cli.run_source('local', argv) == 0
-        # --max-pages 2 covers the seed plus one file; unbounded, four files finish
+        # --max-pages 2: seed plus one file.
         assert json.loads(capsys.readouterr().out)['done'] == 1
 
     def test_run_source_without_a_workspace_exits_2(

@@ -1,9 +1,4 @@
-"""Shells out to node to test diagrams.js's pure helpers (Render.diagram._).
-
-Skipped entirely if node isn't on PATH. The harness stubs just enough of
-window/document/Render for the file to load without touching a real DOM,
-then calls layered/squarify/ticks/check directly and prints one JSON blob.
-"""
+# Stubbed globals let node load diagrams.js.
 
 from __future__ import annotations
 
@@ -767,8 +762,7 @@ def test_check_allows_within_budget(results: dict[str, Any]) -> None:
 
 
 def test_layered_never_has_lane_edges_of_its_own(results: dict[str, Any]) -> None:
-    # isLane is a swimlane-only (no dummy chain) concept now; a layout with
-    # chainOf never reaches it, rank-skipping edges get dummies instead.
+    # isLane is swimlane-only; rank skips use dummies.
     assert results['laneCount'] == 0
 
 
@@ -799,8 +793,7 @@ TRANSPOSE_CROSSINGS_AFTER = 2
 
 
 def test_transpose_lowers_crossings_on_a_crafted_case(results: dict[str, Any]) -> None:
-    # A barycenter-only ordering leaves 4 crossings on this graph; the
-    # transpose pass (exact crossing count, dummies included) gets it to 2.
+    # Barycenter alone leaves 4 crossings; transpose: 2.
     assert results['transposeCrossings'] == TRANSPOSE_CROSSINGS_AFTER
 
 
@@ -813,8 +806,7 @@ FAN_MID_HI = 0.75
 
 
 def test_fan_frac_odd_middle_slot_is_off_centre(results: dict[str, Any]) -> None:
-    # Regression: this must never be exactly 0.5 (see the R3 coincidence
-    # this fix closes), and must still fall strictly inside its own slot.
+    # Regression: never exactly 0.5, within own slot.
     fan_frac_odd_middle = results['fanFracOddMiddle']
     assert fan_frac_odd_middle != pytest.approx(FAN_MID_LO)
     assert FAN_MID_LO < fan_frac_odd_middle < FAN_MID_HI
@@ -835,17 +827,12 @@ STRAIGHT_SEGMENT_POINTS = 2
 def test_port_between_overlapping_boxes_is_one_straight_segment(
     results: dict[str, Any],
 ) -> None:
-    # Regression for the S-bend/diagonal-wire fix: a direct edge between two
-    # cross-overlapping boxes draws exactly one segment (2 points), never an
-    # elbow toward the other node's raw centre.
+    # Regression: overlapping boxes get one straight segment.
     assert results['portRuleLeftPoints'] == STRAIGHT_SEGMENT_POINTS
     assert results['portRuleRightPoints'] == STRAIGHT_SEGMENT_POINTS
 
 
-# TC-1/TC-2: every public Render.diagram.<type> builder, called directly,
-# against the "Budgets and honesty" table in references/diagrams.md -- one
-# refusal case per documented rule plus one valid input per type that must
-# NOT refuse. See the DIAGRAM_CASES table in HARNESS above for the data.
+# One refusal per documented rule, valid cases too.
 DIAGRAM_CASE_EXPECTATIONS: dict[str, bool] = {
     'dependency-over-budget': True,
     'dependency-ok': False,
@@ -960,10 +947,7 @@ ROOT_RIGHT_OVERLAP = (350, 450)
 def test_port_between_overlapping_boxes_lands_in_the_overlap(
     results: dict[str, Any],
 ) -> None:
-    # Both points of that one segment share a single x (axis-aligned, R9),
-    # and it's a MEANINGFUL x: inside the actual overlap between the root
-    # (150-450) and each child (50-250 / 350-550) -- not the root's own raw
-    # centre (300), which sits outside the left child's box entirely.
+    # Shared x lies in the overlap, not center.
     left_x = results['portRuleLeftX']
     right_x = results['portRuleRightX']
     assert left_x[0] == pytest.approx(left_x[1])

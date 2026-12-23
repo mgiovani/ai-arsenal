@@ -8,7 +8,7 @@ from typing import Protocol
 from urllib.parse import urldefrag, urljoin, urlsplit
 
 MIN_STEM = 3
-MIN_PREFIX = 4  # shortest word allowed to match by prefix (link "vacuum" vs "vacuumdb")
+MIN_PREFIX = 4  # min length to prefix-match, "vacuum"/"vacuumdb"
 PRIORITY_SCALE = 10.0
 MIN_IDF_DOCS = 20  # below this many candidates, document frequencies say nothing
 _WORD = re.compile(r'[a-z0-9]{3,}')
@@ -70,7 +70,7 @@ _NON_DOC_EXT = frozenset(
     ]
 )
 _DOC_EXT = frozenset(['', '.html', '.htm', '.md', '.txt', '.php', '.aspx'])
-# Site chrome: never the knowledge a skill wants, so it is fetched after the content.
+# site chrome: fetch after real content
 _CHROME = re.compile(
     r'^(?:contact(?:-us)?|legal|imprint|impressum|privacy(?:-policy)?|terms(?:-[a-z-]+)?|'
     r'shop|store|cart|checkout|about(?:-us)?|login|log-in|signin|sign-in|signup|sign-up|'
@@ -89,9 +89,7 @@ class Link:
 class LinkScorer(Protocol):
     def score(
         self, goal: str, page_title: str, heading_path: str, candidates: list[Link]
-    ) -> list[float]:
-        """One probability-like score per candidate, same order; only affects fetch order."""
-        ...
+    ) -> list[float]: ...
 
 
 def keywords(goal: str) -> list[str]:
@@ -108,7 +106,6 @@ def _ext(path: str) -> str:
 
 
 def _stem(word: str) -> str:
-    """Strip a plural/participle suffix so 'indexing', 'indexes' and 'index' meet."""
     for suffix, tail in (('ies', 'y'), ('ing', ''), ('es', ''), ('ed', ''), ('s', '')):
         if word.endswith(suffix) and len(word) - len(suffix) >= MIN_STEM:
             return word[: -len(suffix)] + tail
@@ -116,7 +113,7 @@ def _stem(word: str) -> str:
 
 
 def _matches(keyword: str, words: set[str]) -> bool:
-    """Word match on stems: 'indexing' hits 'indexes', 'sql' does not hit 'mysql'."""
+    # prefix only: 'sql' must not hit 'mysql'
     return any(
         w.startswith(keyword) or (len(w) >= MIN_PREFIX and keyword.startswith(w))
         for w in words
@@ -124,12 +121,10 @@ def _matches(keyword: str, words: set[str]) -> bool:
 
 
 def _weights(kws: list[str], docs: list[set[str]]) -> dict[str, float]:
-    """BM25 idf of each keyword over the candidates: 'sql' in most URLs of a SQL docs site
-    weighs almost nothing, 'performance' in a few weighs a lot. Keywords no candidate contains
-    are left out, so they cannot dilute the ones that can discriminate."""
     n = len(docs)
     if n < MIN_IDF_DOCS:
         return dict.fromkeys(kws, 1.0)
+    # unmatched keywords omitted so they cannot dilute
     out = {}
     for k in kws:
         if df := sum(_matches(k, words) for words in docs):
@@ -142,16 +137,12 @@ def is_doc_url(url: str) -> bool:
 
 
 class RulesScorer:
-    """Cheap deterministic ranking: goal keywords, scope prefix, path depth, content type."""
-
     def __init__(self, goal: str, scope: str | None = None) -> None:
         self.goal = goal
         self.scope = scope or '/'
         self._kw = _stems(goal)
 
     def hits(self, goal: str, candidates: list[Link]) -> list[float]:
-        """Share (0..1) of the goal's terms in each candidate's anchor, path and heading,
-        weighted by how rare each term is among these candidates."""
         kws = _stems(goal) if goal and goal != self.goal else self._kw
         words = [
             {
@@ -205,7 +196,7 @@ class RulesScorer:
 
 
 class GuardedScorer:
-    """Runs a model-backed scorer but degrades to rules on any error: order-only, so benign."""
+    # errors degrade to rules: order-only, benign
 
     def __init__(
         self, primary: LinkScorer, fallback: LinkScorer, log: Callable[[str], None]
@@ -233,7 +224,6 @@ class GuardedScorer:
 def make_scorer(
     goal: str, brain: str, scope: str | None, log: Callable[[str], None]
 ) -> LinkScorer:
-    """RulesScorer, or Laya wrapped in a guard; a missing Laya falls back with a warning."""
     rules = RulesScorer(goal, scope)
     if brain != 'laya':
         return rules
@@ -273,13 +263,12 @@ class _Links(HTMLParser):
             try:
                 url = urldefrag(urljoin(self.base, self._href))[0]
                 scheme = urlsplit(url).scheme
-            except ValueError:  # e.g. href="//[oops": one bad link must not fail the page
+            except ValueError:  # one bad href must not fail page
                 self._href = None
                 return
             anchor = ' '.join(''.join(self._anchor).split())
             known = self.links.get(url)
-            # A page links the same URL as "Next" in its nav bar and by name in its
-            # contents; the name is the one worth scoring.
+            # prefer the contents name over nav "Next"
             if scheme in ('http', 'https') and (
                 known is None or len(anchor) > len(known.anchor)
             ):
@@ -294,7 +283,6 @@ class _Links(HTMLParser):
 
 
 def extract_links(html: str, base_url: str) -> list[Link]:
-    """Absolute, fragment-free links with anchor text and the nearest preceding heading."""
     parser = _Links(base_url)
     parser.feed(html)
     return list(parser.links.values())

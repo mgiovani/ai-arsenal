@@ -1,5 +1,4 @@
-"""Claude Code: detection plus the orchestration that runs every claude-code
-check and folds CC-PROMPT-CRUFT in (it spans memory files and skill text)."""
+# CC-PROMPT-CRUFT spans memory files and skill text.
 
 from __future__ import annotations
 

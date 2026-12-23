@@ -49,3 +49,17 @@ Add `scripts/tests/test_a2s_<name>.py` with fixtures under `scripts/tests/fixtur
 ## Docs
 
 Add the handler to `references/sources.md`, the SKILL.md phase 1 section, and the CHANGELOG.
+
+## Measurements behind the tuning constants
+
+Re-measure before you change one of these. The numbers come from two recorded sets: the 1148 URLs of the postgres docs, and a 143-video channel listing in `scripts/tests/fixtures`.
+
+| Constant | File | Evidence |
+|---|---|---|
+| `PAGE_MATCH`, asked one page at a time | `laya/brain.py` | One 100-way choice lands in the uncalibrated `choice:11+` bucket: sql-create pages scored 0.94 and performance-tips 0.0. Asking with the page first and the goal last gave AUC 0.74, against 0.69 the other way round. |
+| `VIDEO_INSTRUCTIONS` | `laya/brain.py` | Asking about the video, title first, beat "does the title match the topic?": AUC 0.72 against 0.67 for an AI goal, and 0.94 against 0.73 for a TypeScript goal. |
+| Raw probability, averaged over both option orders | `laya/brain.py` | Collapsing disagreement to 0.5 put unsure videos above confidently off-topic ones (mean about 0.33) and tied them. |
+| `choice:11+` probabilities are never a gate | `laya/client.py` | The checkpoint fits that bucket at T=0.1 and Laya clamps it to 0.5. Two-option questions (`choice:2`, T=1.9) are valid. |
+| `RRF_K`, `LAYA_WEIGHT` | `sources/web/discover.py` | The top 10 keeps 8 of the 10 pages the rules picked. Adding Laya's centred score at the same weight kept 4. |
+| `BOOST_POWER` | `sources/web/discover.py` | Over 40 to 200 fetches and two seeds, powers 1 and 3 fetch the same share of relevant pages, but power 3 fetches using-explain 13th instead of 75th. |
+| `CHANNEL_TABS` | `sources/youtube/listing.py` | Streams and shorts were 143 of 299 videos on one real channel, and a `/videos` listing never shows them. |

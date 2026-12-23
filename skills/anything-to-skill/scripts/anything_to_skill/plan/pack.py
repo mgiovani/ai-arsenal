@@ -42,7 +42,7 @@ SUMMARY_SECTIONS = 6
 MIN_STEM_CHARS = 5
 SPLIT_SLUG_CHARS = 40
 _STAMP = re.compile(r'\s*\[\d{1,2}:\d{2}(?::\d{2})?\]\s*')
-# Spoken or blog-style openers that say nothing about the page: greetings, self-introduction, framing.
+# greeting and framing openers say nothing
 _OPENER = re.compile(
     r"^(?:(?:hi|hello|hey|howdy|welcome|greetings|thanks|thank you|what'?s up|good (?:morning|afternoon|evening)"
     r"|(?:hey )?(?:friends|folks|guys|everyone|everybody)|my name is|i'?m \w+ and"
@@ -50,7 +50,7 @@ _OPENER = re.compile(
     r'|(?:ok|okay|alright|all right|so|well|yeah|um|uh)\b[,.!]?\s)',
     re.I,
 )
-# Short site chrome: translation notices and calls to action.
+# site chrome: translation notices, calls to action
 _NOTICE = re.compile(
     r'\b(?:translation of this (?:article|page|post)|is available (?:here|in)'
     r'|(?:training|consulting) and (?:consulting|training)|subscribe to|sign up for'
@@ -61,7 +61,6 @@ _SUFFIX = re.compile(r'(?:ing|es|s)$')
 
 
 def walk_lines(text: str) -> Iterator[tuple[str, bool]]:
-    """Yield (line, protected): protected is True inside a fenced block, delimiters included."""
     fence: tuple[str, int] | None = None
     for line in text.splitlines(keepends=True):
         m = FENCE.match(line.rstrip('\r\n'))
@@ -117,12 +116,10 @@ def _merge(pieces: list[str], limit: int) -> list[str]:
 def split_text(
     text: str, limit: int = TARGET_MAX, levels: tuple[int, ...] = (2, 3)
 ) -> list[str]:
-    """Split on ## then ### then paragraphs; pieces concatenate back to text and never cut a fence.
-
-    A single paragraph or fence larger than limit stays whole.
-    """
+    # pieces concatenate back exactly; never cut fences
     if tokens.count(text) <= limit:
         return [text]
+    # one oversized paragraph or fence stays whole
     if not levels:
         return _merge(_split_paragraphs(text), limit)
     segs = _split_before_heading(text, levels[0])
@@ -162,7 +159,6 @@ def _strip_h1(text: str) -> tuple[str | None, str]:
 
 
 def _is_boilerplate(line: str, text: str, repeated: frozenset[str]) -> bool:
-    """A banner, date stamp or link-only navigation row rather than page content."""
     if ' '.join(line.split()) in repeated:
         return True
     if len(text) <= BANNER_MAX_CHARS and (_BANNER.search(text) or _NOTICE.search(text)):
@@ -188,11 +184,7 @@ def _clip(text: str) -> str:
 
 
 def _lead_sentences(body: str, repeated: frozenset[str]) -> list[str]:
-    """The first real sentence under each of the first few headings (or before the first).
-
-    Banners, dates, nav rows, host-repeated lines, transcript timestamps and greeting openers
-    never count as a sentence; the search moves on to the next line of the same section.
-    """
+    # banners, dates, nav, openers never count
     leads: list[str] = []
     fresh = True
     for line, prot in walk_lines(body):
@@ -228,8 +220,6 @@ def _summary(
     repeated: frozenset[str] = frozenset(),
     keywords: frozenset[str] = frozenset(),
 ) -> str:
-    """One line for the INDEX: the section-opening sentence that names a goal keyword, else the
-    first substantive one (8+ words), else the first real line, else `fallback`."""
     leads = _lead_sentences(body, repeated)
     solid = [s for s in leads if len(s.split()) >= SUBSTANTIVE_WORDS]
     stems = {_SUFFIX.sub('', k) if len(k) > MIN_STEM_CHARS else k for k in keywords}
@@ -246,16 +236,14 @@ def _describe(
     keywords: frozenset[str],
     carried: str = '',
 ) -> str:
-    """INDEX summary of one file's text. A video reads better as its chapter titles (or, with
-    none, its description or title) than as a transcript sentence; `carried` is the chapter a split
-    piece continues."""
+    # chapter titles beat transcript sentences for videos
     if u.kind == 'video':
         chapters = real_headings(piece) or ([carried] if carried else [])
         if chapters:
             return _clip('Chapters: ' + '; '.join(chapters))
         if lead := _lead_sentences(str(u.meta.get('description') or ''), repeated):
             return _clip(lead[0])
-        return _clip(fallback)  # a transcript line is a fragment, the title is not
+        return _clip(fallback)  # transcript lines are fragments; titles are not
     return _summary(_strip_h1(piece)[1], fallback, repeated, keywords)
 
 
@@ -266,7 +254,6 @@ def _title(unit: Unit, text: str) -> str:
 def render_file(
     entry: dict[str, Any], units: dict[int, Unit], texts: dict[int, str]
 ) -> str:
-    """Materialize one plan file: title, one-line summary, source, then the page slices."""
     slices = [
         (units[p['unit']], texts[p['unit']][p['start'] : p['end']])
         for p in entry['parts']
@@ -309,8 +296,7 @@ _SECTION_NUMBER = re.compile(r'^(?:[A-Z]\.)?\d+(?:\.\d+)*\.?\s+')
 
 
 def real_headings(piece: str) -> list[str]:
-    """Heading texts without link markup, section numbers or video timestamps; admonition boxes
-    (Note, Tip) are not sections."""
+    # admonition boxes (Note, Tip) are not sections
     out = []
     for h in _headings(piece):
         text = _SECTION_NUMBER.sub(
@@ -322,8 +308,7 @@ def real_headings(piece: str) -> list[str]:
 
 
 def chapters_of(text: str) -> list[tuple[int, int, str]]:
-    """(start, end, title) of each `##` chapter as slices of `text`; text before the first
-    chapter belongs to it."""
+    # text before first chapter belongs to it
     out: list[tuple[int, int, str]] = []
     start = end = 0
     for seg in _split_before_heading(text, 2):
@@ -343,18 +328,7 @@ def pack_files(
     boilerplate: frozenset[str] = frozenset(),
     keywords: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
-    """Group and split one section's pages into 1.5k-4k token files (hard max 8k, fence-safe).
-
-    Order is preserved. `names` (unit id to name) overrides a unit's file name stem. Entries
-    carry `name` (bare file name), `title`, `summary`, `kind`, `tokens`, `units` and `parts`
-    (char slices of each unit's stored markdown, enough for render_file to rebuild the text).
-    A page above HARD_MAX yields several entries, each named after its first `##` heading, else
-    `<heading>-part-N` for a piece that continues one. A video is never packed with others: each
-    chapter is a file named by the chapter title, a chapterless video is one file named by the
-    video.
-    `boilerplate` lines (repeated across a host's pages) never become a summary; a summary
-    sentence that names a goal `keyword` wins over the first one.
-    """
+    # order preserved; videos are never packed together
     by_id = {u.id: u for u in units}
     name_for = Namer()
     entries: list[dict[str, Any]] = []

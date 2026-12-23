@@ -28,7 +28,6 @@ def _is_full(skill: Path) -> bool:
 
 
 def _swap_in(out: Path, source: Path) -> None:
-    """Replace `out` by a copy of `source`: copy beside it, rename the old one away, rename in."""
     stage = out.with_name(f'.{out.name}.a2s-compact-stage')
     old = out.with_name(f'.{out.name}.a2s-compact-old')
     for leftover in (stage, old):
@@ -101,7 +100,6 @@ def _revert(ws: Workspace, out: Path) -> int:
 
 
 def run(ws: Workspace, args: argparse.Namespace) -> int:
-    """`a2s.py compact --apply|--revert`: swap the verified compact skill in, or the full one back."""
     out = _skill_dir(ws, args.out)
     try:
         return _apply(ws, out) if args.apply else _revert(ws, out)

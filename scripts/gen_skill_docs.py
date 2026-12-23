@@ -1,4 +1,15 @@
-"""Regenerate the skill lists in README.md, AGENTS.md and docs/features.md.
+import argparse
+import difflib
+import json
+import re
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import yaml
+
+USAGE = """Regenerate the skill lists in README.md, AGENTS.md and docs/features.md.
 
 Single source of truth: skills.sh.json for group membership, plus each
 skills/*/SKILL.md frontmatter for name, metadata.summary and
@@ -13,26 +24,14 @@ docs/troubleshooting.md is deliberately excluded -- its `head -20
 Usage: python -m scripts.gen_skill_docs [--check]
 """
 
-import argparse
-import difflib
-import json
-import re
-import sys
-from collections.abc import Mapping, Sequence
-from pathlib import Path
-from typing import Any, NamedTuple
-
-import yaml
-
 ROOT = Path(__file__).resolve().parent.parent
 GROUPS_PATH = ROOT / 'skills.sh.json'
 SKILLS_DIR = ROOT / 'skills'
 MARKETPLACE_PATH = ROOT / '.claude-plugin' / 'marketplace.json'
 
-# The gap excludes / and " so a digit inside a JSON path like "./skills/x-10/"
-# is never mistaken for a count of skills.
+# Excluding / and " skips path digits.
 SKILL_COUNT_RE = re.compile(r'\b\d{2,3}\b(?=[^\n\"/]{0,30}?\bskills?\b)', re.I)
-# A group heading, not just any heading -- see split_feature_bodies.
+# Group headings only, not any heading.
 GROUP_HEADING_RE = re.compile(r'^#{2,3} .+\(\d+ skills?\)\s*$', re.M)
 COUNT_FILES = (
     'README.md',
@@ -81,7 +80,7 @@ class Group(NamedTuple):
 
 
 def normalize(name: str) -> str:
-    """Mirror skills.sh matching: case-insensitive, spaces/underscores are hyphens."""
+    # Mirrors skills.sh's name matching.
     return re.sub(r'[\s_]+', '-', name.strip().lower())
 
 
@@ -266,18 +265,14 @@ def render_agents(groups: Sequence[Group], total: int) -> str:
 
 def split_feature_bodies(block: str) -> dict[str, str]:
     bodies: dict[str, str] = {}
-    # Require a blank line before the marker, matching render_features's output.
-    # Without it, an inline `` `/foo` (manual) `` mention inside a body would be
-    # mistaken for the next skill's heading and truncate the body above it.
+    # Inline `/foo` (manual) mentions aren't headings.
     matches = list(
         re.finditer(r'(?:(?<=\n\n)|\A)`/([a-z0-9-]+)` \((auto|manual)\)$', block, re.M)
     )
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(block)
         body = block[match.end() : end]
-        # A group heading between two skills belongs to the next group; truncate the
-        # body there so it isn't re-emitted twice. Match the group-heading shape, not
-        # any heading, since a skill body may hold its own ### subheading to preserve.
+        # Only group headings; bodies keep own ###.
         heading = GROUP_HEADING_RE.search(body)
         if heading is not None:
             body = body[: heading.start()]
@@ -328,13 +323,7 @@ def replace_block(text: str, block_id: str, body: str, path: Path) -> str:
 
 
 def apply_counts(text: str, total: int, path: Path, block_id: str | None = None) -> str:
-    """Rewrite every skill-count phrase outside the generated block.
-
-    Content inside the block is skipped: it is rendered fresh anyway, and it holds
-    hand-written bodies this generator preserves verbatim -- a sentence like
-    "one of 12 supported skill toolchains" there would otherwise be silently
-    rewritten to the skill total, and then read back as the next run's baseline.
-    """
+    # Skips generated block: preserves hand-written counts.
     if block_id is None:
         spans = [(0, len(text))]
     else:
@@ -385,7 +374,7 @@ def build_targets(groups: Sequence[Group], total: int) -> dict[Path, str]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=USAGE)
     parser.add_argument(
         '--check', action='store_true', help='exit non-zero if docs are out of date'
     )

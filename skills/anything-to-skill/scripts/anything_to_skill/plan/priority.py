@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from anything_to_skill.core.models import Unit
 
-# Words that carry no topic signal in a goal sentence.
+# words with no topic signal in goals
 _STOP = frozenset(
     {
         'the',
@@ -68,7 +68,7 @@ SHALLOW_BONUS = 2.0
 
 
 _APOSTROPHE = re.compile(r"['\u2019\u2018`]")
-# Splits a title where a subtitle, series tag or trailing qualifier begins.
+# splits off subtitle, series tag or qualifier
 _TITLE_BREAK = re.compile(r'\s+[-\u2013\u2014|]\s+|\s*//\s*|\s*:\s+|\s+in the\s+')
 _FILLER = frozenset(
     {'a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or'}
@@ -77,12 +77,11 @@ _FILLER = frozenset(
 
 
 def slugify(text: str) -> str:
-    """Lowercase words joined by '-'; apostrophes vanish rather than split ("don't" is "dont")."""
+    # apostrophes vanish: "don't" becomes "dont"
     return re.sub(r'[^a-z0-9]+', '-', _APOSTROPHE.sub('', text.lower())).strip('-')
 
 
 def short_slug(text: str, limit: int = SHORT_SLUG_CHARS) -> str:
-    """slugify, cut at a word boundary once it passes `limit` characters (never ending on filler)."""
     slug = slugify(text)
     if len(slug) <= limit:
         return slug
@@ -95,12 +94,8 @@ def short_slug(text: str, limit: int = SHORT_SLUG_CHARS) -> str:
 
 
 def video_slug(title: str) -> str:
-    """Short folder-worthy name for a video: the title's main clause minus filler words.
-
-    `LIVE: Uncle Bob on Software Fundamentals in the Age of AI` becomes
-    `uncle-bob-software-fundamentals-age-ai`; a one- or two-word lead ("LIVE") is a tag, not the title.
-    """
     parts = [p for p in _TITLE_BREAK.split(title) if p.strip()]
+    # short leads like "LIVE" are tags, not titles
     main = next((p for p in parts if len(p.split()) >= MIN_TITLE_WORDS), title)
     words = slugify(main).split('-')
     return short_slug('-'.join(w for w in words if w not in _FILLER) or slugify(main))
@@ -121,13 +116,7 @@ def _as_list(value: object) -> list[str]:
 
 
 def hints(unit: Unit) -> list[str]:
-    """Slugged grouping path for a unit: directory segments, then the page name (always last).
-
-    Order of trust: explicit hint['section'] / hint['breadcrumb'] (set by a source), then the
-    relative file path in hint['relpath'] / hint['path'] (local), then the URL path minus noise
-    segments. A video is named by its short title, never its URL, and its channel (a list
-    hint['path']) is not a topic.
-    """
+    # order: source hints, local relpath, URL path
     path_hint = unit.hint.get('relpath') or unit.hint.get('path')
     if urlsplit(unit.uri).scheme in ('http', 'https'):
         raw = [s for s in urlsplit(unit.uri).path.split('/') if s]
@@ -159,7 +148,6 @@ def hints(unit: Unit) -> list[str]:
 
 
 def priority(unit: Unit, goal_keywords: set[str], in_llms_txt: bool) -> float:
-    """Higher is more worth keeping: llms.txt membership, shallow depth, goal-keyword hits."""
     haystack = f'{unit.title or ""} {urlsplit(unit.uri).path or unit.uri}'.lower()
     hits = sum(kw in haystack for kw in goal_keywords)
     return (

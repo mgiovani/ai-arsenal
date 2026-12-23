@@ -8,13 +8,10 @@ SKIP_DIRS = {'node_modules', '__pycache__'}
 
 
 def walk(root: Path) -> list[Path]:
-    """Supported files under root (or root itself), deterministic order.
-
-    Hidden entries, dependency dirs and symlinks are skipped so a folder crawl never
-    escapes the tree it was pointed at; an explicitly named file is always accepted.
-    """
+    # skip hidden, deps, symlinks: never escape tree
     root = root.expanduser().resolve()
     supported = PASSTHROUGH | CONVERT
+    # explicitly named files are always accepted
     if root.is_file():
         return [root] if root.suffix.lower() in supported else []
     found = []

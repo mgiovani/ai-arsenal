@@ -1,5 +1,3 @@
-"""Unit tests for the skill docs generator."""
-
 import json
 from pathlib import Path
 
@@ -7,9 +5,7 @@ import pytest
 
 from scripts import gen_skill_docs
 
-# The count regex only matches two- and three-digit totals, so the fixture repo
-# needs >= 10 skills to exercise it: alpha and beta carry the assertions, the
-# filler skills just make the totals realistic.
+# Count regex needs 2+ digit totals.
 FILLER = tuple(f'filler-{index:02d}' for index in range(10))
 ALL_SKILLS = ('alpha', 'beta', *FILLER)
 

@@ -1,4 +1,4 @@
-"""Tests for the anything-to-skill YouTube source; yt-dlp, whisper, ffmpeg are faked."""
+# yt-dlp, whisper, ffmpeg are faked.
 
 import argparse
 import json
@@ -47,7 +47,7 @@ def fixture(name: str) -> str:
 
 
 class FakeYtDlp:
-    """Stands in for subprocess.run inside listing.py, keyed on yt-dlp's arguments."""
+    # Replaces subprocess.run inside listing.py.
 
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
@@ -57,7 +57,7 @@ class FakeYtDlp:
         self.stderr = ''
         self.fail_stderr: str | None = None
         self.subs_stderr: str | None = None
-        # per-video answers, keyed by the 11-character video id at the end of the URL
+        # Keyed by the URL's 11-character video id.
         self.infos: dict[str, str] = {}
         self.vtts: dict[str, str] = {}
         self.info_stderr: str | None = None
@@ -727,7 +727,7 @@ def test_frame_timestamps_respect_cap() -> None:
 
 
 class Hash(int):
-    """Stands in for an imagehash value: subtraction is the hamming distance."""
+    # imagehash stand-in: subtraction is hamming distance.
 
     def __sub__(self, other: int) -> int:
         return bin(int(self) ^ int(other)).count('1')
@@ -964,7 +964,7 @@ def test_no_waiting_note_when_nothing_is_backing_off(ctx: Ctx) -> None:
     assert not any('waiting' in e for e in yt_run.run(ctx, args()).errors)
 
 
-# ranking funnel: stage 1 titles, stage 2 description and chapters, stage 3 captions
+# Ranking funnel: titles, description/chapters, captions.
 
 GOAL = 'backpropagation'
 CLICKBAIT, HIDDEN, FILLER = 'aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'
@@ -991,7 +991,7 @@ def info_for(video: str, description: str) -> str:
 
 
 class FunnelRanker:
-    """Titles favour the clickbait; description and captions favour the hidden gem."""
+    # Titles favor clickbait; later stages, the gem.
 
     def __init__(self, _goal: str = GOAL) -> None:
         self.judged: list[str] = []
@@ -1163,7 +1163,7 @@ def test_a_throttled_caption_stage_keeps_the_metadata_ranking(
     assert funnel.BACKOFF_S in sleeps
     events = throttle_events(ctx)
     assert {(e['host'], e['event']) for e in events} == {('youtube.com', '429')}
-    assert len(events) == TWO  # the first try and the retry after the back-off
+    assert len(events) == TWO  # first try plus the retry after back-off
     assert any('stage transcripts throttled' in e for e in summary.errors)
 
 

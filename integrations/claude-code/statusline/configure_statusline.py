@@ -1,19 +1,11 @@
 #!/usr/bin/env python3
 # ruff: noqa: T201 -- prints are the UI of this interactive tool
-"""Interactive configuration for the Claude Code statusline.
-
-Offers exactly the options the statusline honors:
-    - display.display_mode               emoji | text | ascii
-    - components.enabled.lines_changed   show lines added/removed on line 1
-
-Environment variables (STATUSLINE_DISPLAY_MODE, CLAUDE_STATUSLINE_ACCOUNT_LABEL,
-...) override the config file at render time; see STATUSLINE.md.
-"""
 
 import json
 import sys
 from pathlib import Path
 
+# Env vars override this config at render.
 CONFIG_PATH = Path.home() / '.claude' / 'cc-arsenal' / 'statusline_config.json'
 
 DISPLAY_MODES = {

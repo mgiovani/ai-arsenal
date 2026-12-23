@@ -1,5 +1,3 @@
-"""Rendering: the Report shape run() builds, and its text/JSON presentations."""
-
 from __future__ import annotations
 
 import json

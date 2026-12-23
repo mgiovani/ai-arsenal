@@ -5,10 +5,6 @@
 #   "laya",
 # ]
 # ///
-"""`a2s.py verify --laya` (or, with --compact, `a2s.py compact-verify --laya`) with the Laya model installed.
-
-Thin entry point: the logic lives in the anything_to_skill package next to this file.
-"""
 
 import sys
 from pathlib import Path

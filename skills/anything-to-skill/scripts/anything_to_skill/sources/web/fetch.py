@@ -26,11 +26,13 @@ _session_loop: asyncio.AbstractEventLoop | None = None
 
 
 class FetchError(Exception):
-    """Network-level failure (DNS, TLS, timeout, too many redirects); worth a retry."""
+    # network-level failure; worth a retry
+    pass
 
 
 class ResponseTooLargeError(FetchError):
-    """The body passed the byte cap (counted after decompression, so a gzip bomb trips it too)."""
+    # counts decompressed bytes, so gzip bombs trip
+    pass
 
 
 class RobotsDisallowedError(Exception):
@@ -49,13 +51,13 @@ class FetchResult:
 
 
 def _get_session() -> Any:
-    """One long-lived Chrome-impersonating session per event loop, so cookies persist per host."""
+    # one session per loop keeps cookies
     global _session, _session_loop  # noqa: PLW0603
     loop = asyncio.get_running_loop()
     if _session is None or _session_loop is not loop:
         from curl_cffi.requests import AsyncSession  # noqa: PLC0415 - lazy heavy dep
 
-        # retry=0: retries are the throttle's job (Retry-After aware), not the client's
+        # retries belong to the Retry-After-aware throttle
         _session = AsyncSession(impersonate='chrome', retry=0, timeout=TIMEOUT_S)
         _session_loop = loop
     return _session
@@ -80,7 +82,7 @@ def _headers(
     etag: str | None,
     last_modified: str | None,
 ) -> dict[str, str]:
-    # Only these are added; UA, sec-ch-ua and Accept-Encoding stay as the impersonated Chrome sends them.
+    # add only these; keep impersonated Chrome's headers
     headers = {'Accept': accept, 'Accept-Language': 'en-US,en;q=0.9'}
     if referer:
         headers['Referer'] = referer
@@ -129,18 +131,11 @@ async def fetch(
     on_hop: Callable[[str], Awaitable[None]] | None = None,
     max_bytes: int | None = None,
 ) -> FetchResult:
-    """Conditional GET through the shared curl_cffi session; 304 returns status 304 and no body.
-
-    Redirects are followed by hand so every hop passes the SSRF check before it is
-    requested. 429/503 responses are retried after the throttle's wait; the last
-    response is returned when retries run out. `on_hop` vets each redirect target
-    (robots.txt for a new origin). Raises SSRFError, HostBlockedError, FetchError
-    (ResponseTooLargeError when the body passes `max_bytes`).
-    """
     session = _get_session()
     throttle = throttle or HostThrottle(floor=0.0)
     history: list[str] = []
     current = url
+    # manual redirects: every hop passes SSRF check
     for _ in range(MAX_HOPS + 1):
         await _check(current, allow_private)
         if history and on_hop:
@@ -202,8 +197,6 @@ async def fetch(
 
 @dataclass
 class Net:
-    """Fetch plus the politeness state every request shares: throttle, robots, SSRF policy."""
-
     throttle: HostThrottle
     robots: RobotsCache
     allow_private: bool = False
@@ -233,7 +226,6 @@ class Net:
                 self.throttle.set_crawl_delay(urlsplit(origin).netloc, delay)
 
     async def check(self, url: str) -> None:
-        """Raise SSRFError unless the URL is fetchable under this run's SSRF policy."""
         await _check(url, self.allow_private)
 
     async def _gate(self, url: str) -> None:
@@ -250,7 +242,6 @@ class Net:
         referer: str | None = None,
         max_bytes: int | None = None,
     ) -> FetchResult:
-        """robots.txt-checked fetch; raises RobotsDisallowedError, SSRFError, HostBlockedError, FetchError."""
         await _check(url, self.allow_private)
         await self._gate(url)
         return await fetch(

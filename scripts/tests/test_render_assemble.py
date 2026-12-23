@@ -1,8 +1,4 @@
-"""Unit tests for the render skill's assembler/gate.
-
-The script lives in ``skills/render/scripts/`` -- a hyphenated package dir
-that can't be imported normally -- so it is loaded by path via importlib.
-"""
+# Hyphenated skill dir: loaded by path.
 
 import importlib.util
 import re
@@ -216,13 +212,11 @@ def test_backdrop_filter_fails() -> None:
     assert any(v.rule == 'shadow' for v in violations)
 
 
-# TC-5: non-zero SVG ry fails (rx="0" alone must not mask it).
 def test_svg_ry_attribute_fails() -> None:
     violations = assemble.check('<svg><rect rx="0" ry="6"/></svg>')
     assert any(v.rule == 'radius' and 'ry' in v.snippet for v in violations)
 
 
-# TC-6: hex color in an SVG presentation attribute fails.
 def test_presentation_attribute_hex_fails() -> None:
     violations = assemble.check('<svg><path fill="#008080"/></svg>')
     assert any(v.rule == 'hex' and v.snippet == '#008080' for v in violations)
@@ -234,8 +228,7 @@ def test_presentation_attribute_rgb_fails() -> None:
     assert any(v.rule == 'color-function' for v in violations)
 
 
-# TC-8: inline_assets raises ValueError on a literal closing tag inside
-# inlined CSS/JS, which would otherwise prematurely close the wrapper tag.
+# It would prematurely close the wrapper tag.
 def test_inline_assets_raises_on_literal_closing_style_tag(tmp_path: Path) -> None:
     (tmp_path / 'page.css').write_text('a::after { content: "</style>"; }')
     html = '<link rel="stylesheet" href="page.css">'
@@ -253,8 +246,7 @@ def test_inline_assets_raises_on_literal_closing_script_tag(tmp_path: Path) -> N
 def test_inline_assets_falls_back_to_skill_assets_by_basename(
     tmp_path: Path,
 ) -> None:
-    # An unrelated dir with no page.css of its own, linking "../page.css" the
-    # way a filled template copied to .cc-arsenal/renders/ would.
+    # Like a template copied to .cc-arsenal/renders/.
     html = '<link rel="stylesheet" href="../page.css">'
 
     out = assemble.inline_assets(html, tmp_path)
@@ -263,13 +255,12 @@ def test_inline_assets_falls_back_to_skill_assets_by_basename(
     assert f'<style>{real_css}</style>' in out
 
 
-# TC-9: font-size below the 15px floor, in px, fails.
 def test_font_size_px_below_floor_fails() -> None:
     violations = assemble.check(_wrap_style('.meta { font-size: 12px; }'))
     assert any(v.rule == 'font-size' for v in violations)
 
 
-# TC-10: font-size below the floor in rem (0.9375rem == 15px at a 16px root).
+# Floor in rem: 0.9375rem == 15px.
 def test_font_size_rem_below_floor_fails() -> None:
     violations = assemble.check(_wrap_style('.meta { font-size: 0.8rem; }'))
     assert any(v.rule == 'font-size' for v in violations)
@@ -281,7 +272,6 @@ def test_font_size_keyword_fails() -> None:
     assert any(v.rule == 'font-size' for v in violations)
 
 
-# TC-12: the font shorthand's size component is checked too.
 def test_font_shorthand_below_floor_fails() -> None:
     violations = assemble.check(
         _wrap_style('.meta { font: 600 12px/1.4 Geist, sans-serif; }')
@@ -289,13 +279,11 @@ def test_font_shorthand_below_floor_fails() -> None:
     assert any(v.rule == 'font-size' for v in violations)
 
 
-# TC-13: an SVG font-size presentation attribute below 15 fails, unitless or px.
 def test_svg_font_size_attribute_fails() -> None:
     violations = assemble.check('<svg><text font-size="12">hi</text></svg>')
     assert any(v.rule == 'font-size' for v in violations)
 
 
-# TC-14: 15px and 20px both clear the floor, including var()/calc().
 def test_font_size_at_and_above_floor_passes() -> None:
     violations = assemble.check(
         _wrap_style('.body { font-size: 15px; } .h2 { font-size: 20px; }')
@@ -384,15 +372,14 @@ def test_text_custom_property_below_floor_fails() -> None:
 
 
 def test_box_shadow_allows_hair_token_shadow_literal_still_rejected() -> None:
-    # A bare 1px shadow is now itself a raw-length violation outside :root,
-    # even though BOX_SHADOW_PART_RE still recognizes the literal for shadow.
+    # Bare 1px shadow also violates raw-length.
     violations = assemble.check(
         _wrap_style('.a { box-shadow: inset 0 0 0 1px var(--ink); }')
     )
     assert any(v.rule == 'raw-length' for v in violations)
 
 
-# --- shipped-pages regression: every real page the skill ships must be clean
+# --- every shipped page must pass
 
 
 RENDER_ASSETS_DIR = Path(__file__).resolve().parents[2] / 'skills' / 'render' / 'assets'
@@ -420,31 +407,26 @@ def test_svg_uppercase_rx_attribute_fails() -> None:
     assert any(v.rule == 'radius' and 'RX' in v.snippet for v in violations)
 
 
-# TC-3: a 6-digit grayscale hex (equal R/G/B pairs) is allowed.
 def test_grayscale_hex_passes() -> None:
     assert assemble.check(_wrap_style('a { color: #7a7a7a; }')) == []
 
 
-# TC-3: a short hex form fails unconditionally, even when it reads as gray
-# (only the 6-digit form is checked for grayness).
+# Only 6-digit hex is checked for grayness.
 def test_short_hex_fails_even_when_grayscale() -> None:
     violations = assemble.check(_wrap_style('a { color: #fff; }'))
     assert any(v.rule == 'hex' and v.snippet == '#fff' for v in violations)
 
 
-# TC-4: an SVG font-size using var()/calc() is never flagged.
 def test_svg_font_size_var_allowed() -> None:
     violations = assemble.check('<svg><text font-size="var(--text-body)">hi</text></svg>')
     assert not any(v.rule == 'font-size' for v in violations)
 
 
-# TC-4: a unitless SVG font-size at or above the floor passes.
 def test_svg_font_size_unitless_at_floor_passes() -> None:
     violations = assemble.check('<svg><text font-size="20">hi</text></svg>')
     assert not any(v.rule == 'font-size' for v in violations)
 
 
-# TC-5: a multi-token border-radius shorthand with one non-zero corner fails.
 def test_border_radius_multi_token_nonzero_fails() -> None:
     violations = assemble.check(_wrap_style('.card { border-radius: 0 0 4px 0; }'))
     assert any(v.rule == 'radius' for v in violations)

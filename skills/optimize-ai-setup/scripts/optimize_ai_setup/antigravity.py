@@ -1,5 +1,3 @@
-"""Antigravity: global + workspace rule files, plus its MCP server count."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

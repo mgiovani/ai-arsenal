@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Compute WCAG 2.2 AA contrast ratios for the colour pairs declared in a DTCG
-token file and emit the contrast-report table. Reads the pairs to check from
-`$extensions["org.designtokens.contrast"].pairs`, resolves `{alias}` refs to
-concrete colours, computes each ratio natively (no external dependency), and
-flags (a) any pair below its required AA threshold and (b) any status colour
-that would carry meaning by colour alone (WCAG 1.4.1). Exits nonzero if any
-declared pair fails its required level."""
 
 from __future__ import annotations
 
@@ -16,9 +9,17 @@ import sys
 import tempfile
 from pathlib import Path
 
+USAGE = """Compute WCAG 2.2 AA contrast ratios for the colour pairs declared in a DTCG
+token file and emit the contrast-report table. Reads the pairs to check from
+`$extensions["org.designtokens.contrast"].pairs`, resolves `{alias}` refs to
+concrete colours, computes each ratio natively (no external dependency), and
+flags (a) any pair below its required AA threshold and (b) any status colour
+that would carry meaning by colour alone (WCAG 1.4.1). Exits nonzero if any
+declared pair fails its required level."""
+
 ALIAS_RE = re.compile(r'^\{([^}]+)\}$')
 HEX_RE = re.compile(r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$')
-# Status roles that must never be conveyed by colour alone (WCAG 1.4.1 Use of Colour).
+# Never convey by colour alone (WCAG 1.4.1).
 STATUS_RE = re.compile(
     r'(success|error|warning|danger|info|valid|invalid|positive|negative)', re.IGNORECASE
 )
@@ -26,7 +27,6 @@ STATUS_RE = re.compile(
 HEX_SHORT, HEX_FULL = 3, 6
 SRGB_LINEAR_CUTOFF = 0.03928
 
-# level -> (minimum ratio, human label). AA is the target; AAA listed for completeness.
 LEVELS = {
     'AA-normal': (4.5, 'AA normal text'),
     'AA-large': (3.0, 'AA large text (>=24px, or >=18.66px bold)'),
@@ -35,8 +35,7 @@ LEVELS = {
     'AAA-large': (4.5, 'AAA large text'),
 }
 
-# A colour $value handled below is a #hex string, an [r,g,b] sequence in [0,1],
-# or a DTCG structured colour object {"colorSpace": "srgb", "components": [...]}.
+# $value forms: #hex, [r,g,b], or DTCG object.
 
 
 def _hex_to_components(value: str) -> list[float]:
@@ -49,11 +48,7 @@ def _hex_to_components(value: str) -> list[float]:
 
 
 def to_components(value: object) -> list[float]:
-    """Normalise a colour $value to gamma-encoded sRGB components in [0,1].
-
-    Non-sRGB colour spaces (display-p3, oklch, ...) are not convertible here and
-    raise, rather than silently producing a wrong ratio.
-    """
+    # Non-sRGB spaces raise instead of wrong ratios.
     if isinstance(value, str):
         return _hex_to_components(value)
     if isinstance(value, list | tuple):
@@ -84,14 +79,12 @@ def relative_luminance(value: object) -> float:
 
 
 def contrast_ratio(a: object, b: object) -> float:
-    """WCAG contrast ratio of two colours (order-independent), >=1.0."""
     la, lb = relative_luminance(a), relative_luminance(b)
     hi, lo = max(la, lb), min(la, lb)
     return (hi + 0.05) / (lo + 0.05)
 
 
 def _iter_color_tokens(node: object, path: list[str], out: dict[str, object]) -> None:
-    """Collect {dotted.path: $value} for every colour token in the tree."""
     if not isinstance(node, dict):
         return
     if '$value' in node:
@@ -110,7 +103,6 @@ def _looks_color(value: object) -> bool:
 
 
 def resolve(ref: object, tokens: dict[str, object], seen: tuple[str, ...] = ()) -> object:
-    """Resolve a colour value or `{alias}` to a concrete (non-alias) $value."""
     m = ALIAS_RE.match(ref) if isinstance(ref, str) else None
     if not m:
         return ref
@@ -130,7 +122,6 @@ def _pairs_from(doc: dict) -> list[dict]:
 
 
 def build_report(doc: dict, extra_pairs: list[dict] | None = None) -> tuple[str, int]:
-    """Return (markdown report, failing-pair count)."""
     tokens: dict[str, object] = {}
     _iter_color_tokens(doc, [], tokens)
     pairs = [*_pairs_from(doc), *(extra_pairs or [])]
@@ -157,7 +148,7 @@ def build_report(doc: dict, extra_pairs: list[dict] | None = None) -> tuple[str,
                 f'| {level} | **ERROR: {exc}** |'
             )
 
-    # Colour-alone advisory (WCAG 1.4.1) — status roles must not rely on hue alone.
+    # Status roles must not rely on hue.
     color_alone = sorted({path for path in tokens if STATUS_RE.search(path)})
 
     out = [
@@ -189,7 +180,6 @@ def build_report(doc: dict, extra_pairs: list[dict] | None = None) -> tuple[str,
 
 
 def pair_report(fg: str, bg: str, *, large: bool = False) -> tuple[str, bool]:
-    """One-line AA/AAA verdict for an ad-hoc pair; the bool is the AA result."""
     ratio = contrast_ratio(fg, bg)
     size = 'large' if large else 'normal'
     aa, aaa = LEVELS[f'AA-{size}'][0], LEVELS[f'AAA-{size}'][0]
@@ -201,7 +191,6 @@ def pair_report(fg: str, bg: str, *, large: bool = False) -> tuple[str, bool]:
 
 
 def _selftest() -> bool:
-    # Required anchors: pure black vs white == 21.0, and a mid pair.
     assert round(contrast_ratio('#000000', '#ffffff'), 4) == 21.0
     mid = contrast_ratio('#767676', '#ffffff')  # classic AA-normal boundary grey
     assert 4.5 <= mid <= 4.6, mid
@@ -215,14 +204,10 @@ def _selftest() -> bool:
         contrast_ratio({'colorSpace': 'oklch', 'components': [0.6, 0.1, 240]}, '#fff')
         raise AssertionError('expected non-sRGB to raise')
     except ValueError as exc:
-        # Expected: to_components() rejects non-sRGB colour spaces by design
-        # (see its docstring), so reaching here means the guard fired
-        # correctly. Capture the message and check it below, so a future
-        # refactor that changes what's rejected can't silently slip past.
+        # Checked below: rejections can't silently change.
         rejection_reason = str(exc)
     assert 'oklch' in rejection_reason, rejection_reason
-    # End-to-end through the file-loading path: alias resolution, a failing pair,
-    # and a colour-alone flag. Uses a tempfile to exercise the real CLI entry.
+    # End-to-end through the real file-loading path.
     doc = {
         'color': {
             '$type': 'color',
@@ -263,7 +248,7 @@ def _selftest() -> bool:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=USAGE)
     ap.add_argument('--tokens', help='path to a DTCG tokens JSON file')
     ap.add_argument('--fg', help='ad-hoc foreground hex (with --bg)')
     ap.add_argument('--bg', help='ad-hoc background hex (with --fg)')

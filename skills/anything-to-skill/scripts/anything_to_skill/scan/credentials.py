@@ -17,7 +17,7 @@ _COMPILED = {rule: re.compile(rx) for rule, rx in _PATTERNS.items()}
 
 
 def scan(text: str) -> list[Finding]:
-    """Credential-shaped strings; warn only, and never echo the match into the report."""
+    # warn only; never echo the secret
     return sorted(
         (
             Finding(

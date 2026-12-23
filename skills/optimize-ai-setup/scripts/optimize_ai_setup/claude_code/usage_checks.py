@@ -1,6 +1,3 @@
-"""CC-STARTUP/CACHE/REBUILD/LONGCTX/MODEL-MIX/SUBAGENT-MODEL/EFFORT/HOOK-INJECT:
-every check derived straight from a session's parsed request stream."""
-
 from __future__ import annotations
 
 import itertools
@@ -62,7 +59,7 @@ def check_startup(sessions: list[SessionData]) -> tuple[list[Finding], dict[str,
         if s.startup_hook_chars:
             hook_total += s.startup_hook_chars
             n_hook += 1
-    # ponytail: per-session average attribution, not a sum across every session
+    # ponytail: per-session average, not a sum
     deferred_tok = chars_to_tokens(sum(deferred.values()) // max(n_deferred, 1))
     mcp_instr_tok = chars_to_tokens(sum(mcp_instr.values()) // max(n_mcp_instr, 1))
     hook_tok = chars_to_tokens(hook_total // max(n_hook, 1))
@@ -241,8 +238,7 @@ def check_longctx(sessions: list[SessionData]) -> tuple[list[Finding], dict[str,
 
 
 def _display_share(counter: Counter, total: int) -> dict[str, float]:
-    # <synthetic> is an internal placeholder, not a real model; below-0.5%
-    # entries are noise that just clutters the report.
+    # <synthetic> is no model; tiny shares: noise.
     return {
         m: pct
         for m, t in counter.most_common()
@@ -308,8 +304,7 @@ def check_effort(sessions: list[SessionData]) -> tuple[list[Finding], dict[str, 
     total = sum(efforts.values())
     share = {e: round(100 * c / total, 1) for e, c in efforts.most_common()}
     findings = []
-    # "high" is the default effort on most models (Opus 5.6 defaults to medium),
-    # so only xhigh/max represent a deliberate, costly elevation worth flagging.
+    # High is a default; flag only xhigh/max.
     elevated_pct = share.get('xhigh', 0) + share.get('max', 0)
     if elevated_pct > EFFORT_HIGH_SHARE_PCT:
         findings.append(
@@ -325,8 +320,7 @@ def check_effort(sessions: list[SessionData]) -> tuple[list[Finding], dict[str, 
 
 
 def check_hooks(sessions: list[SessionData]) -> tuple[list[Finding], dict[str, object]]:
-    # SessionStart is charged per session (sum of that session's invocations);
-    # UserPromptSubmit is charged per prompt (every invocation is one prompt).
+    # SessionStart costs per session; prompts per prompt.
     session_start_sums: list[int] = []
     user_prompt_chars: list[int] = []
     for session in sessions:

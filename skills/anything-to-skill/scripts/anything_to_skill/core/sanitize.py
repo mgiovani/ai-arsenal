@@ -1,8 +1,7 @@
 import re
 from typing import Any
 
-# ponytail: ZWJ/ZWNJ are stripped too, which drops emoji joins and Indic/Persian
-# shaping; acceptable for a docs corpus, split the set if that ever matters.
+# ponytail: also strips emoji joins, Indic/Persian shaping
 _RANGES = (
     (0x00AD, 0x00AD),  # soft hyphen
     (0x034F, 0x034F),  # combining grapheme joiner
@@ -27,18 +26,17 @@ _INVISIBLE = re.compile('[' + ''.join(f'{chr(a)}-{chr(b)}' for a, b in _RANGES) 
 
 
 def strip_invisible(text: str) -> str:
-    """Remove zero-width, bidi-control and Unicode tag characters (hidden-text vectors)."""
+    # removes hidden-text vectors
     return _INVISIBLE.sub('', text)
 
 
 def find_invisible(text: str) -> list[tuple[int, int]]:
-    """Return (offset, codepoint) for each invisible character, for scanners."""
     return [(m.start(), ord(m.group())) for m in _INVISIBLE.finditer(text)]
 
 
 def clean(value: Any) -> Any:
-    """strip_invisible over every string in a title/hint/meta value; titles also lose newlines."""
     if isinstance(value, str):
+        # titles also lose newlines
         return ' '.join(strip_invisible(value).split())
     if isinstance(value, list):
         return [clean(v) for v in value]
