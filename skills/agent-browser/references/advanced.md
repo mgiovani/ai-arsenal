@@ -652,9 +652,9 @@ credentials are the user's, not yours.
   `cookies set --curl <file>`: it auto-detects JSON / cURL / bare Cookie
   header formats. Error messages never echo cookie values.
 
-  Tell the user exactly this: "Open DevTools → Network, click any
-  authenticated request, right-click → Copy → Copy as cURL, paste the
-  whole thing into a file, and give me the path."
+  Tell the user exactly this: "Open the Network tab in DevTools, click any
+  authenticated request, right-click it and choose Copy, then Copy as cURL,
+  paste the whole thing into a file, and give me the path."
 
 - **Never echo, paste, cat, write, or emit a secret value.** Command
   strings end up in logs and transcripts. This includes not putting

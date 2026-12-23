@@ -100,27 +100,27 @@ the same `WebSearch` queries sequentially with no Task tool). Each returns rows
 Merge into the decision log as `finding` rows. Triangulate any legal/security claim
 across ≥2 independent sources before treating it as HIGH.
 
-Source authority order (higher overrides lower on conflict): law/regulation →
-formal standards → first-party vendor docs → peer-reviewed → reputable press →
+Source authority order (higher overrides lower on conflict): law/regulation,
+formal standards, first-party vendor docs, peer-reviewed, reputable press,
 forums/blogs.
 
 ## Gate discipline
 
 | Gate | Between | Passes when | On fail |
 |---|---|---|---|
-| Gate-zero | Discover → Decide | a written doc is actually warranted | emit a ticket / "go prototype", stop |
-| Authorization | Decide → Author | user explicitly authorizes authoring | revise, re-present; never author |
-| Validation | Author → done | 0 CRITICAL, 0 MAJOR from `validate.py` | fix findings, re-run |
+| Gate-zero | Discover and Decide | a written doc is actually warranted | emit a ticket / "go prototype", stop |
+| Authorization | Decide and Author | user explicitly authorizes authoring | revise, re-present; never author |
+| Validation | Author and completion | 0 CRITICAL, 0 MAJOR from `validate.py` | fix findings, re-run |
 
 ## Knowledge categories: keep them separate
 
 | Category | Meaning |
 |---|---|
 | Facts | verified from the repo or a cited source (CONFIRMED) |
-| Assumptions | working beliefs pending validation → decision log (`assumption`) |
-| Decisions | choices the user approved → decision log (`decision`) |
+| Assumptions | working beliefs pending validation; decision log type `assumption` |
+| Decisions | choices the user approved; decision log type `decision` |
 | Recommendations | your evidence-based advice; never rendered as an approved requirement until a decision approves it |
-| Findings | externally sourced, always cited → decision log (`finding`) |
+| Findings | externally sourced, always cited; decision log type `finding` |
 
 Blurring these is the most common PRD failure. A recommendation the user hasn't
 approved is not a requirement.

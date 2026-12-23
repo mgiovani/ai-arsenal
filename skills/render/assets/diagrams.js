@@ -1533,9 +1533,9 @@
     }).join('');
 
     const cycleNote = layout.back.size
-      ? `<p>Cycle: ${esc([...layout.back].map((e) => `${e.from} → ${e.to}`).join(', '))}.</p>` : '';
+      ? `<p>Cycle: ${esc([...layout.back].map((e) => `${e.from} to ${e.to}`).join(', '))}.</p>` : '';
     const srItems = edges.map((e) => (
-      `<li>${esc(e.from)} → ${esc(e.to)}${e.label ? `: ${esc(e.label)}` : ''}${e.soft ? ' (soft)' : ''}</li>`
+      `<li>${esc(e.from)} to ${esc(e.to)}${e.label ? `: ${esc(e.label)}` : ''}${e.soft ? ' (soft)' : ''}</li>`
     )).join('');
     const sr = `<ul>${srItems}</ul>${cycleNote}`;
 
@@ -1604,7 +1604,7 @@
 
     const byId = new Map(participants.map((p) => [p.id, p]));
     const srItems = messages.map((m) => (
-      `<li>${esc(byId.get(m.from).label)} → ${esc(byId.get(m.to).label)}: ${esc(m.label || '')}</li>`
+      `<li>${esc(byId.get(m.from).label)} to ${esc(byId.get(m.to).label)}: ${esc(m.label || '')}</li>`
     )).join('');
 
     return frame({
@@ -1691,7 +1691,7 @@
 
     const initialNote = initials[0] ? `<p>Initial: ${esc(initials[0].label)}.</p>` : '';
     const srItems = transitions.map((t) => (
-      `<li>${esc(t.from)} → ${esc(t.to)} on ${esc(t.label)}</li>`
+      `<li>${esc(t.from)} to ${esc(t.to)} on ${esc(t.label)}</li>`
     )).join('');
 
     return frame({
@@ -1766,7 +1766,7 @@
     }).join('');
 
     const srItems = edges.map((e) => (
-      `<li>${esc(e.from)} → ${esc(e.to)}${e.label ? `: ${esc(e.label)}` : ''}</li>`
+      `<li>${esc(e.from)} to ${esc(e.to)}${e.label ? `: ${esc(e.label)}` : ''}</li>`
     )).join('');
 
     return frame({
@@ -1853,7 +1853,7 @@
 
     const laneOf = new Map(steps.map((s) => [s.id, s.lane]));
     const srItems = edges.map((e) => (
-      `<li>${esc(e.from)} → ${esc(e.to)}${laneOf.get(e.from) !== laneOf.get(e.to) ? ' (handoff)' : ''}</li>`
+      `<li>${esc(e.from)} to ${esc(e.to)}${laneOf.get(e.from) !== laneOf.get(e.to) ? ' (handoff)' : ''}</li>`
     )).join('');
 
     return frame({
@@ -1890,7 +1890,7 @@
     )).join('');
     const centerHtml = center ? `<div class="dg-cycle-center">${esc(center)}</div>` : '';
 
-    const srItems = stages.map((s, i) => `<li>${esc(s.label)} → ${esc(stages[(i + 1) % n].label)}</li>`).join('');
+    const srItems = stages.map((s, i) => `<li>${esc(s.label)} to ${esc(stages[(i + 1) % n].label)}</li>`).join('');
 
     return frame({
       type: 'cycle',
@@ -2029,10 +2029,10 @@
     }).join('');
 
     const srEdges = edges.map((e) => (
-      `<li>${esc(e.from)} → ${esc(e.to)}${e.label ? `: ${esc(e.label)}` : ''}</li>`
+      `<li>${esc(e.from)} to ${esc(e.to)}${e.label ? `: ${esc(e.label)}` : ''}</li>`
     )).join('');
     const crossings = edges.filter((e) => compZone.get(e.from) !== compZone.get(e.to)).map((e) => (
-      `<li>crosses ${esc(zones[compZone.get(e.from)].label)} → ${esc(zones[compZone.get(e.to)].label)}</li>`
+      `<li>crosses from ${esc(zones[compZone.get(e.from)].label)} to ${esc(zones[compZone.get(e.to)].label)}</li>`
     )).join('');
     const sr = `<ul>${srEdges}</ul>${crossings ? `<ul>${crossings}</ul>` : ''}`;
 
@@ -2154,7 +2154,7 @@
 
     const srItems = relations.map((r) => {
       const [fromCard, toCard] = r.card.split(':');
-      return `<li>${esc(r.from)} → ${esc(r.to)}, ${cardWord(fromCard)} to ${cardWord(toCard)}${r.label ? ` (${esc(r.label)})` : ''}</li>`;
+      return `<li>${esc(r.from)} to ${esc(r.to)}, ${cardWord(fromCard)} to ${cardWord(toCard)}${r.label ? ` (${esc(r.label)})` : ''}</li>`;
     }).join('');
 
     return frame({
@@ -2787,7 +2787,7 @@
       return (
         `<div class="dg-tm-cell${it.key ? ' is-key' : ''}" data-id="cell-${i}" `
         + `style="--x:${round(r.x / W)};--y:${round(r.y / H)};--w:${round(r.w / W)};--h:${round(r.h / H)}">`
-        + `<span class="title">${esc(it.label)}</span><span class="dg-tm-val">${it.value} · ${share}%</span>${sub}</div>`
+        + `<span class="title">${esc(it.label)}</span><span class="dg-tm-val">${it.value}, ${share}%</span>${sub}</div>`
       );
     }).join('');
 
@@ -3335,7 +3335,7 @@
     const rows = tiers.map((t) => (
       `<div class="dg-py-row${t.key ? ' is-key' : ''}">`
       + `<span class="dg-py-track"><span class="dg-py-bar" style="--v:${round(t.value / widest)}"></span></span>`
-      + `<span class="dg-py-text"><span class="title">${esc(t.label)}</span><span class="dg-py-val">${t.value}${t.sub ? ` · ${esc(t.sub)}` : ''}</span></span></div>`
+      + `<span class="dg-py-text"><span class="title">${esc(t.label)}</span><span class="dg-py-val">${t.value}${t.sub ? `, ${esc(t.sub)}` : ''}</span></span></div>`
     )).join('');
     const sr = `<ol>${tiers.map((t) => `<li>${esc(t.label)}: ${t.value}${t.sub ? `, ${esc(t.sub)}` : ''}</li>`).join('')}</ol>`;
     return frame({ type: 'pyramid', anchor, title, html: `<div class="dg-py-plot">${rows}</div>`, sr });
@@ -3885,8 +3885,8 @@
     const detail = (id) => {
       const x = b.get(id); const y = a.get(id);
       const parts = [];
-      if (x.label !== y.label) parts.push(`${x.label} → ${y.label}`);
-      if ((x.sub || '') !== (y.sub || '')) parts.push(`${x.sub || 'none'} → ${y.sub || 'none'}`);
+      if (x.label !== y.label) parts.push(`${x.label}, now ${y.label}`);
+      if ((x.sub || '') !== (y.sub || '')) parts.push(`${x.sub || 'none'}, now ${y.sub || 'none'}`);
       return parts.join('; ');
     };
     const verb = { added: 'Added', removed: 'Removed', changed: 'Changed' };

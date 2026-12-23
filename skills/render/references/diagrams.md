@@ -143,10 +143,10 @@ counterparts:
 Every diagram is hue-free. A `key`/`sunk`/`soft` flag on a node or edge maps
 to a class the CSS already paints:
 
-- `key` → `is-key`, an ink fill or heavier stroke, for the thing the diagram
+- `key`: `is-key`, an ink fill or heavier stroke, for the thing the diagram
   is about.
-- `sunk` → `is-sunk`, a muted fill, for context rather than subject.
-- `soft` → `is-soft`, a dashed stroke, for a weak or inferred relationship.
+- `sunk`: `is-sunk`, a muted fill, for context rather than subject.
+- `soft`: `is-soft`, a dashed stroke, for a weak or inferred relationship.
 
 Don't derive these by hand (a custom fill, a stroke color, a dash pattern);
 pass the flag and let the type draw it.
@@ -292,7 +292,7 @@ either). Replaces the old hand-drawn `graph` block.
 Data: `{ anchor, title, nodes: [{id, label, sub?, key?, sunk?}], edges: [{from, to, label?, key?, soft?}], dir?: 'TB'|'LR', critical?: true }`.
 A cycle's back edge is reversed for layering (drawn entering its target from
 below, not detoured through a margin lane) and named in the text alternative
-("Cycle: a → b → a") instead of refusing. A rank-skipping edge gets a dummy
+("Cycle: b to a") instead of refusing. A rank-skipping edge gets a dummy
 waypoint per intermediate rank so it still runs a straight or single-elbow
 line, never a far-margin detour. `critical: true` walks back from the
 deepest node and marks the path `is-key`.
@@ -324,7 +324,7 @@ the entity's centre, with a small tick (`one`) or crow's foot (`many`) at
 each end.
 Data: `{ anchor, title, entities: [{id, label, sub?, fields: [{name, type?, pk?, fk?}]}], relations: [{from: 'entity.field', to: 'entity.field', card: '1:1'|'1:n'|'n:1'|'n:m', label?}] }`.
 Modes: map, explain, tour.
-Text alternative: "grouping.skills → skill.name, one to many (groups)".
+Text alternative: "grouping.skills to skill.name, one to many (groups)".
 Don't: point a relation at a whole entity when it means one field; the field
 is what the tick or crow's foot lines up with. Don't use it for anything
 without fields and cardinality; that's `dependency` or `containment`.

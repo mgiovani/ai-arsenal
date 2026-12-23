@@ -268,7 +268,7 @@ class BackupManager:
 
         try:
             shutil.copy2(file_path, backup_path)
-            logger.info('Backed up: %s → %s', file_path.name, backup_path.name)
+            logger.info('Backed up: %s to %s', file_path.name, backup_path.name)
             return backup_path
         except Exception as e:
             msg = f'Failed to create backup of {file_path}: {e}'
@@ -354,7 +354,7 @@ class SymlinkManager:
             self._created_links.append(item.target_path)
             logger.debug('Linked: %s', item.name)
         except OSError as e:
-            msg = f'Failed to create symlink {item.target_path} → {item.source_path}: {e}'
+            msg = f'Failed to symlink {item.target_path} to {item.source_path}: {e}'
             raise RuntimeError(msg) from e
 
     def _rollback_installation(self) -> None:

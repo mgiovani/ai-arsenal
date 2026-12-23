@@ -79,8 +79,8 @@ multiple focused views rather than cramming everything into one.
 
 ### 5. Populate the template
 
-Load `assets/templates/<type>.md` (`er` → `data-model.md`, `arch` →
-`architecture.md`, `deployment` → `deployment.md`, `security` → `security.md`).
+Load `assets/templates/<type>.md` (`er` uses `data-model.md`, `arch` uses
+`architecture.md`, `deployment` uses `deployment.md`, `security` uses `security.md`).
 Replace `{{PROJECT_NAME}}` and `{{DATE}}`, plus the diagram placeholder and
 the entity/component list placeholders, with the verified content from steps 3-4.
 

@@ -124,7 +124,7 @@ where available, otherwise apply its WCAG 2.2 AA checklist, the 9 criteria new s
 
 State the single readiness verdict: DTCG VALID, contrast 0 failures, the reuse-vs-greenfield path,
 and whether a DESIGN.md/alpha layer was produced. Report the written path(s), and recommend the
-live pipeline (Figma Code Connect → Dev Mode MCP → AI editor → human polish) reconciled against the
+live pipeline (Figma Code Connect, Dev Mode MCP, AI editor, then human polish) reconciled against the
 versioned `tokens.dtcg.json`, rather than a one-shot handoff export. Name the downstream consumer:
 `implement-feature` builds the themed UI from these.
 
@@ -146,13 +146,13 @@ versioned `tokens.dtcg.json`, rather than a one-shot handoff export. Name the do
   live handoff pipeline.
 - `assets/templates/`: `tokens.dtcg.json` (canonical skeleton), `DESIGN.md` (optional alpha),
   `contrast-report.md`.
-- `scripts/dtcg_validate.py` · `scripts/contrast.py`
+- `scripts/dtcg_validate.py`, `scripts/contrast.py`
 
 ## Boundaries
 
-- Screen structure, flows, and states → `product-design-spec`.
-- The requirements themselves → `product-prd`.
-- Auditing an existing/rendered design's UX or accessibility → `review-design`.
-- Rendering the actual logo / hero / mascot art → `codex-imagegen`.
-- Building the themed UI → `implement-feature`.
+- Screen structure, flows, and states: `product-design-spec`.
+- The requirements themselves: `product-prd`.
+- Auditing an existing/rendered design's UX or accessibility: `review-design`.
+- Rendering the actual logo / hero / mascot art: `codex-imagegen`.
+- Building the themed UI: `implement-feature`.
 - This skill only authors and validates the token contract. Writes no application code.

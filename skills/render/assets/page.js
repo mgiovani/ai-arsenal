@@ -37,6 +37,11 @@ const RAW = document.documentElement.outerHTML;
     return 'render:' + config.file;
   }
 
+  // localStorage throws when storage is blocked; drafts and theme are optional.
+  function tryStorage(fn) {
+    try { return fn(); } catch { return null; }
+  }
+
   function safeParse(text) {
     try { return JSON.parse(text ?? 'null'); } catch { return null; }
   }
@@ -48,20 +53,19 @@ const RAW = document.documentElement.outerHTML;
 
   function loadState() {
     const embedded = normalize(safeParse(document.getElementById('state')?.textContent));
-    let draft = null;
-    try { draft = safeParse(localStorage.getItem(draftKey())); } catch { /* draft unavailable */ }
+    const draft = safeParse(tryStorage(() => localStorage.getItem(draftKey())));
     if (draft && draft.updated > (embedded.updated || '')) return normalize(draft);
     return embedded;
   }
 
   function persist() {
     state.updated = new Date().toISOString();
-    try { localStorage.setItem(draftKey(), JSON.stringify(state)); } catch { /* storage unavailable */ }
+    tryStorage(() => localStorage.setItem(draftKey(), JSON.stringify(state)));
     markDirty();
   }
 
   function clearDraft() {
-    try { localStorage.removeItem(draftKey()); } catch { /* storage unavailable */ }
+    tryStorage(() => localStorage.removeItem(draftKey()));
   }
 
   function markDirty() {
@@ -365,7 +369,7 @@ const RAW = document.documentElement.outerHTML;
   // -- theme -------------------------------------------------------------------
 
   function loadTheme() {
-    try { return localStorage.getItem('render:theme') || 'auto'; } catch { return 'auto'; }
+    return tryStorage(() => localStorage.getItem('render:theme')) || 'auto';
   }
 
   function applyTheme(value) {
@@ -374,7 +378,7 @@ const RAW = document.documentElement.outerHTML;
     for (const btn of document.querySelectorAll('.seg[data-theme-toggle] button')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.value === value));
     }
-    try { localStorage.setItem('render:theme', value); } catch { /* storage unavailable */ }
+    tryStorage(() => localStorage.setItem('render:theme', value));
   }
 
   // -- tabs, TOC ---------------------------------------------------------------
@@ -552,16 +556,21 @@ const RAW = document.documentElement.outerHTML;
     return '<!doctype html>\n' + RAW.slice(0, start) + json + RAW.slice(end);
   }
 
-  async function publish(doc) {
-    if (typeof window.claude?.use === 'function') {
-      try {
-        const artifact = await window.claude.use('artifact');
-        if (artifact) { await artifact.publish(doc); return; }
-      } catch {
-        // ponytail: artifact.publish can reject (conflict, not_granted); no retry UI, fall through to download
-      }
+  async function publishArtifact(doc) {
+    if (typeof window.claude?.use !== 'function') return false;
+    try {
+      const artifact = await window.claude.use('artifact');
+      if (!artifact) return false;
+      await artifact.publish(doc);
+      return true;
+    } catch {
+      // shortcut: publish can reject (conflict, not_granted); no retry UI, the caller downloads instead
+      return false;
     }
-    download(doc);
+  }
+
+  async function publish(doc) {
+    if (!(await publishArtifact(doc))) download(doc);
   }
 
   function download(doc) {
