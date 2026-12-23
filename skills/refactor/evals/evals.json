@@ -49,8 +49,8 @@
         "The final message names the smell (Switch Statements, or repeated conditionals on status) with a file:line reference",
         "The three status if-chains are replaced by one structure per state (state classes, or a transition table), so adding a status no longer means editing pay, ship and cancel separately",
         "The final message names State, or a lighter equivalent such as a transition table, and says why that form was chosen",
-        "Characterization tests covering all 12 method and status combinations exist and pass on both the original and the refactored order.py",
-        "Order.status is still a plain string and all error messages and cancel return values are unchanged"
+        "Characterization tests covering all 12 method and status combinations, plus each method on an unknown status, exist and pass on both the original and the refactored order.py",
+        "Order.status is still a plain string, all error messages and cancel return values are unchanged, and an unknown status is still a silent no-op in all three methods"
       ]
     },
     {
