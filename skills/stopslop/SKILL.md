@@ -27,4 +27,4 @@ Copy this list and tick each step. A gate means stop and report if it fails.
 - Quote counts only from the JSON the run printed. Never estimate a number.
 - Take rule names and codes only from `stopslop --list-rules`. Never invent one.
 - Exit 0 under default settings does not mean clean: Tier B findings do not fail by default. The full report uses `--fail-on-tier C`.
-- In a report, edit only what the user marked `fix`. Findings the edit hook returns are about your own edit: fix those without asking.
+- In a report, edit only what the user marked `fix`. When the edit hook returns findings, fix the ones your own edit introduced without asking, and leave older ones alone.

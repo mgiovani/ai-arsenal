@@ -2,9 +2,9 @@
 # ruff: noqa: T201 -- prints are the UI of this tool
 import argparse
 import copy
-import difflib
 import json
 import os
+import shlex
 import shutil
 import sys
 import time
@@ -16,34 +16,52 @@ EVENT = 'PostToolUse'
 MATCHER = 'Edit|Write'
 
 
-def config_path(agent: str, scope: str, project: Path) -> Path:
+def user_config_dir(agent: str) -> Path:
     if agent == 'codex':
-        if scope == 'local':
+        return Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex')
+    return Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
+
+
+def config_path(agent: str, scope: str, project: Path) -> Path:
+    name = 'hooks.json' if agent == 'codex' else 'settings.json'
+    if scope == 'user':
+        return user_config_dir(agent) / name
+    if scope == 'local':
+        if agent == 'codex':
             sys.exit('Codex has no local scope: use --scope user or project.')
-        home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex')
-        return (project / '.codex' if scope == 'project' else home) / 'hooks.json'
-    home = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
-    name = 'settings.local.json' if scope == 'local' else 'settings.json'
-    return (home if scope == 'user' else project / '.claude') / name
+        name = 'settings.local.json'
+    path = project / f'.{agent}' / name
+    if not path.resolve().is_relative_to(project):
+        sys.exit(f'{path} links outside {project}. Nothing was changed.')
+    return path
 
 
 def hook_command(scope: str, project: Path) -> str:
-    script = str(HOOK_SCRIPT)
+    script = shlex.quote(str(HOOK_SCRIPT))
     if scope == 'project':
+        if not (project / '.git').exists():
+            sys.exit(f'{project} is not the root of a git repository.')
         if not HOOK_SCRIPT.is_relative_to(project):
             sys.exit(
                 f'{HOOK_SCRIPT} is outside {project}, so teammates would not have it. '
                 'Install the skill in the project first, or use --scope user.'
             )
-        script = f'$(git rev-parse --show-toplevel)/{HOOK_SCRIPT.relative_to(project)}'
+        relative = shlex.quote(str(HOOK_SCRIPT.relative_to(project)))
+        script = f'"$(git rev-parse --show-toplevel 2>/dev/null)"/{relative}'
+    # python3 exits 2 on a missing script, which agents read as a blocked edit.
     return (
-        'command -v stopslop >/dev/null && command -v python3 >/dev/null || exit 0; '
-        f'python3 "{script}"'
+        f's={script}; command -v stopslop >/dev/null && command -v python3 >/dev/null '
+        '&& [ -f "$s" ] || exit 0; python3 "$s"'
     )
 
 
 def is_ours(handler: dict) -> bool:
-    return MARKER in handler.get('command', '')
+    return MARKER in str(handler.get('command', ''))
+
+
+def installed_commands(config: dict) -> list[str]:
+    groups = config.get('hooks', {}).get(EVENT, [])
+    return [h['command'] for g in groups for h in g['hooks'] if is_ours(h)]
 
 
 def without_hook(config: dict) -> dict:
@@ -66,19 +84,11 @@ def without_hook(config: dict) -> dict:
 
 
 def with_hook(config: dict, command: str) -> dict:
-    groups = config.get('hooks', {}).get(EVENT, [])
-    installed = [h['command'] for g in groups for h in g['hooks'] if is_ours(h)]
-    if installed == [command]:
-        return config
     config = without_hook(config)
     handler = {'type': 'command', 'command': command, 'timeout': 15}
     entry = {'matcher': MATCHER, 'hooks': [handler]}
     config.setdefault('hooks', {}).setdefault(EVENT, []).append(entry)
     return config
-
-
-def dump(config: dict) -> str:
-    return json.dumps(config, indent=2, ensure_ascii=False) + '\n'
 
 
 def has_expected_shape(config: object) -> bool:
@@ -96,22 +106,29 @@ def has_expected_shape(config: object) -> bool:
 def load(path: Path) -> dict:
     if not path.exists():
         return {}
-    try:
-        config = json.loads(path.read_text(encoding='utf-8') or '{}')
-    except json.JSONDecodeError as exc:
-        sys.exit(f'{path} is not valid JSON ({exc}). Nothing was changed.')
+    config = json.loads(path.read_text(encoding='utf-8') or '{}')
     if not has_expected_shape(config):
-        sys.exit(f'{path} has an unexpected shape. Nothing was changed.')
+        raise ValueError('unexpected shape')
     return config
 
 
-def save(path: Path, config: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        backup = path.with_name(f'{path.name}.bak-{time.strftime("%Y%m%d-%H%M%S")}')
-        shutil.copy2(path, backup)
+def save(path: Path, config: dict, backup_dir: Path) -> None:
+    content = (json.dumps(config, indent=2, ensure_ascii=False) + '\n').encode()
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f'{target.name}.tmp-{os.getpid()}')
+    if target.exists():
+        # Not beside a project's config, where git could pick up its secrets.
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup = backup_dir / f'{path.name}.bak-{time.time_ns()}'
+        shutil.copy2(target, backup)
         print(f'Backup: {backup}')
-    path.write_text(dump(config), encoding='utf-8')
+        shutil.copy2(target, temporary)
+    try:
+        temporary.write_bytes(content)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
     print(f'Wrote {path}')
 
 
@@ -127,32 +144,36 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def update(path: Path, args: argparse.Namespace, project: Path) -> None:
+    before = load(path)
+    old = installed_commands(before)
+    new = [] if args.uninstall else [hook_command(args.scope, project)]
+    if old == new:
+        print(f'{path}: nothing to change.')
+        return
+    print(f'{path}, {EVENT} hooks matching {MATCHER}:')
+    for command in old:
+        print(f'- {command}')
+    for command in new:
+        print(f'+ {command}')
+    print('Every other setting and hook stays.')
+    if not args.apply:
+        print('\nPreview only. Run again with --apply to write it.')
+        return
+    after = with_hook(before, new[0]) if new else without_hook(before)
+    save(path, after, user_config_dir(args.agent))
+    if new and args.agent == 'codex':
+        print('Codex skips new hooks until you approve them: run /hooks in Codex.')
+
+
 def main() -> None:
     args = parse_args()
     project = args.project.resolve()
     path = config_path(args.agent, args.scope, project)
-    before = load(path)
-    if args.uninstall:
-        after = without_hook(before)
-    else:
-        after = with_hook(before, hook_command(args.scope, project))
-    if after == before:
-        print(f'{path}: nothing to change.')
-        return
-    old = dump(before).splitlines(keepends=True) if path.exists() else []
-    new = dump(after).splitlines(keepends=True)
-    sys.stdout.writelines(difflib.unified_diff(old, new, str(path), str(path)))
-    if not args.apply:
-        print('\nPreview only. Run again with --apply to write it.')
-        return
-    save(path, after)
-    if args.uninstall:
-        return
-    if args.agent == 'codex':
-        print('Codex skips new hooks until you approve them: run /hooks in Codex.')
-    if not shutil.which('stopslop'):
-        print('stopslop is not installed, so the hook stays silent. Install it with:')
-        print('  cargo install stopslop')
+    try:
+        update(path, args, project)
+    except (OSError, ValueError) as exc:
+        sys.exit(f'{path}: {exc}. Nothing was changed.')
 
 
 if __name__ == '__main__':

@@ -47,7 +47,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "command -v stopslop >/dev/null && command -v python3 >/dev/null || exit 0; python3 \"${CLAUDE_PLUGIN_ROOT}/skills/stopslop/scripts/lint_edit.py\"",
+                "command": "s=\"${CLAUDE_PLUGIN_ROOT}/skills/stopslop/scripts/lint_edit.py\"; command -v stopslop >/dev/null && command -v python3 >/dev/null && [ -f \"$s\" ] || exit 0; python3 \"$s\"",
                 "timeout": 15
               }
             ]
@@ -176,7 +176,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "command -v stopslop >/dev/null && command -v python3 >/dev/null || exit 0; python3 \"${CLAUDE_PLUGIN_ROOT}/skills/stopslop/scripts/lint_edit.py\"",
+                "command": "s=\"${CLAUDE_PLUGIN_ROOT}/skills/stopslop/scripts/lint_edit.py\"; command -v stopslop >/dev/null && command -v python3 >/dev/null && [ -f \"$s\" ] || exit 0; python3 \"$s\"",
                 "timeout": 15
               }
             ]

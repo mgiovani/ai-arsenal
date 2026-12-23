@@ -6,7 +6,7 @@ The `GROUP` column lists the groups usable in `--select` and `--ignore`. The `DE
 
 `ALL` selects every rule except the `opinionated` group and SLOP010:
 
-- `opinionated` is a house policy (no docstrings, short comments, short files). Add it with `--extend-select opinionated` only when the user asks for it.
+- `opinionated` is a house policy (no docstrings, short comments, short files). Add it with `--extend-select opinionated` only when the user asks for it. A `stopslop.toml` may already turn it on: check the `ACTIVE` column.
 - SLOP010 needs `--check-imports`.
 
 Tiers are explained in `cli.md`.

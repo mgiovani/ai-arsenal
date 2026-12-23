@@ -10,7 +10,7 @@ Use the `render` skill to build an `audit` page. render is user-invoked only, so
   - `area`: the finding's top-level directory (one `areas[]` entry each).
   - `title`: `<code> <name> (<path>:<line>)`, so every title, and therefore every anchor, is unique.
   - `severity`: Tier A `high`, Tier B `medium`, Tier C `low`.
-  - `category`: `reliability` for artifact, structure, stdlib and provenance rules; `drift` for the prose groups.
+  - `category`: `reliability` for artifact, structure, stdlib and provenance rules; `drift` for every other group.
   - `detail`: the message, then the `fix` hint when present. `location`: `<path>:<line>`.
 - Verdicts: `fix`, `won't fix`, `discuss`.
 - Large runs: render every Tier A finding plus the top N per rule, and state the cap and the omitted total on the page.
