@@ -74,6 +74,8 @@ If no mixed scope is detected, proceed straight to Step 0b.
 
 **Step 0b: Project discovery:** discover the project's test/lint/type-check commands (CLAUDE.md, Makefile/justfile/package.json/pyproject.toml, an Explore/Haiku agent works well here for wider projects, prompt in `references/task-chain.md`). Run the full test suite and record the baseline before touching any code. Pre-existing failures aren't yours to fix, just don't let the refactoring add new ones.
 
+Then list the files in scope over 300 lines with `stopslop --select OPN003 <scope>` (or `wc -l` without stopslop). Getting each one under 300 is part of the refactor, so plan the splits in Phase 1. If that turns a small request into a large one, confirm the scope with `AskUserQuestion`.
+
 ### Phase 1: Scope Analysis
 
 Map every caller and dependent of the target: grep for direct calls and imports, plus type references and any dynamic or string-based lookups that might reference it. Then map its existing test coverage: what's tested, what's a gap. For a single-file target with an obvious blast radius, do this yourself; for a wider one, two Explore agents in parallel (callers/dependencies, then test coverage) save tokens, prompts in `references/task-chain.md`.
@@ -114,6 +116,7 @@ Run every quality check the project has, against the Phase 0 baseline.
 - [ ] Characterization tests pass
 - [ ] No new lint or type errors
 - [ ] If Phase 1 named a smell, it is gone; in every case no new one appeared (Middle Man, Lazy Class, Speculative Generality). If the code is not clearer, find out why: usually several refactorings were mixed into one step
+- [ ] No file in scope is over 300 lines: `stopslop --select OPN003 <scope>` reports nothing. Split by responsibility, never by line count. Name any file left over, with the reason
 - [ ] No accidental behavior changes; no leftover debug code or commented-out code
 - [ ] All callers updated, no dangling references
 
