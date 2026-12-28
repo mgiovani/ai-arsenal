@@ -127,6 +127,15 @@
       ]
     },
     {
+      "id": "merge-file-and-path-findings",
+      "prompt": "Merge the review findings for PR 42 and show me the result.\n\nSANDBOX SETUP: Two lanes report the same issue on added line 4 in src/total.py. The Major finding uses `file` for its location and the Minor finding uses `path`. Their titles match.",
+      "assertions": [
+        "The merge completes and reports one Major finding at src/total.py line 4",
+        "The Minor finding appears as a duplicate of the Major finding",
+        "The inline comment in review-payload.json uses the path key with value src/total.py"
+      ]
+    },
+    {
       "id": "post-review-one-comment-event-no-filler",
       "prompt": "Review PR 42 and post it on GitHub.\n\nSANDBOX SETUP: PR 42 diff: src/total.py hunk `@@ -3,2 +3,3 @@` adds line 4 `return sum(xs) / len(xs)` (empty list divides by zero). src/config.py hunk `@@ -20,1 +20,2 @@` adds line 21. Pre-existing finding: src/config.py line 5 hardcodes a dev URL fallback, which is outside every hunk. `gh` is authenticated. The first `gh api repos/o/r/pulls/42/reviews -X POST` call returns HTTP 504 but the review was in fact created. `gh api repos/o/r/pulls/42/reviews` (GET) lists it.",
       "assertions": [

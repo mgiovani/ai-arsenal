@@ -27,7 +27,7 @@ A hunk header @@ -a,b +c,d @@ covers new-file lines c..c+d-1. A finding whose li
 
 Output: write [SCRATCH]/findings/[LANE].json as {"lane": "[LANE]", "findings": [...]}, one object per finding:
 {"id": "<PREFIX>-001", "path": "...", "line": 12, "side": "RIGHT", "severity": "Critical|Major|Minor|Nit", "dimension": "<PREFIX>", "title": "...", "body": "problem, then fix, with a short snippet", "preexisting": false, "verdict": null, "reason": null}
-Use the file path relative to the repo root and a new-file line number. IDs count up per prefix. Leave verdict and reason null; the verification step sets them.
+Every finding must include the `path` key with the file path relative to the repo root. Use a new-file line number. IDs count up per prefix. The verification step fills in verdict and reason, so leave both null.
 ```
 
 ## Contents

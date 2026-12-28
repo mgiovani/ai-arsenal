@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `refactor`: diagnoses before it changes anything. It names the code smell with evidence, picks the smallest technique that removes it, and checks design patterns against a gate that rejects unneeded ones. New references cover all 23 smells, 66 techniques and 22 patterns from refactoring.guru, paraphrased and linked. `references/patterns.md` is now `references/techniques.md`.
 
 ### Fixed
+- `review-code` now accepts `file` as an alias for `path` when merging findings. If both are missing, the error identifies the source JSON file and finding ID.
 - `stopslop`: the rule reference no longer lists groups and defaults that had gone out of date, and says that `ALL` leaves out the `opinionated` group.
 - Plugin variants (`cc-arsenal-dev`, `cc-arsenal-git` and the other five) load again. Current Claude Code rejected them with "conflicting manifests" because their marketplace entries set `strict: false` next to the shared `plugin.json`; they now set `strict: true` and load only the skills each variant lists.
 

@@ -142,6 +142,12 @@ def load(findings_dir: Path) -> list[dict]:
         except (ValueError, KeyError, TypeError):
             sys.exit(f'{p}: invalid JSON or missing "findings" key')
         for f in items:
+            if 'path' not in f and 'file' in f:
+                f['path'] = f.pop('file')
+            if f.get('verdict') != 'REJECTED' and (
+                not isinstance(f.get('path'), str) or not f['path'].strip()
+            ):
+                sys.exit(f'{p}: finding {f.get("id")}: expected "path" or "file"')
             try:
                 f['line'] = int(f['line']) if f.get('line') is not None else None
             except (ValueError, TypeError):
@@ -235,13 +241,24 @@ def self_test() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         (d / 'f').mkdir()
-        (d / 'f' / 'core-cl.json').write_text(
-            json.dumps({'lane': 'core', 'findings': found})
-        )
+        lane = d / 'f' / 'core-cl.json'
+        found[1]['file'] = found[1].pop('path')
+        found[0]['file'] = 'ignored.py'  # An explicit path takes precedence.
+        lane.write_text(json.dumps({'lane': 'core', 'findings': found}))
         (d / 'd.patch').write_text(SELF_DIFF)
         run(d / 'f', d / 'd.patch', d / 'out')
-        assert len(json.loads((d / 'out' / 'merged.json').read_text())) == 4
-        assert (d / 'out' / 'review-payload.json').exists()
+        merged = json.loads((d / 'out' / 'merged.json').read_text())
+        assert len(merged) == 4 and merged[1]['path'] == 'app.py'
+        assert merged[1]['duplicates'][0]['id'] == 'CL-001'
+        assert json.loads((d / 'out' / 'review-payload.json').read_text()) == p
+
+        lane.write_text(json.dumps({'findings': [{'id': 'CL-004'}]}))
+        error = None
+        try:
+            load(d / 'f')
+        except SystemExit as exc:
+            error = str(exc)
+        assert error == f'{lane}: finding CL-004: expected "path" or "file"', error
     print('OK')
 
 
